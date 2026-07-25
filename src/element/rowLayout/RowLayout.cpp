@@ -51,10 +51,10 @@ void CRowLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const Hypr
 }
 
 Hyprutils::Math::Vector2D CRowLayoutElement::childSize(Hyprutils::Memory::CSharedPointer<IElement> child, const Hyprutils::Math::Vector2D& space) {
-    if (child->preferredSize(space))
-        return *child->preferredSize(space);
-    else if (child->minimumSize(space))
-        return *child->minimumSize(space);
+    if (const auto PREFERRED = child->preferredSize(space))
+        return *PREFERRED;
+    if (const auto MINIMUM = child->minimumSize(space))
+        return *MINIMUM;
     return {-1, -1};
 }
 
