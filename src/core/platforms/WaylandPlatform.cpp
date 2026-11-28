@@ -442,13 +442,23 @@ void CWaylandPlatform::initSeat() {
                 window->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
             });
 
-            m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t serial, wl_pointer_axis axis, wl_fixed_t delta) {
-                const auto window = m_currentWindow.lock();
-                if (!window)
-                    return;
-
-                window->mouseAxis(axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? Input::AXIS_AXIS_HORIZONTAL : Input::AXIS_AXIS_VERTICAL, wl_fixed_to_double(delta));
+            m_waylandState.pointer->setAxisSource([this](CCWlPointer* r, wl_pointer_axis_source source) {
+                m_waylandState.axisFrame.wheel = source == WL_POINTER_AXIS_SOURCE_WHEEL || source == WL_POINTER_AXIS_SOURCE_WHEEL_TILT;
             });
+
+            m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t serial, wl_pointer_axis axis, wl_fixed_t delta) {
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.delta.x += wl_fixed_to_double(delta);
+                else
+                    frame.delta.y += wl_fixed_to_double(delta);
+
+                // there are no frames to wait for
+                if (wl_proxy_get_version(r->resource()) < WL_POINTER_FRAME_SINCE_VERSION)
+                    dispatchAxisFrame();
+            });
+
+            m_waylandState.pointer->setFrame([this](CCWlPointer* r) { dispatchAxisFrame(); });
 
             m_waylandState.cursorShapeDev = makeShared<CCWpCursorShapeDeviceV1>(m_waylandState.cursorShapeMgr->sendGetPointer(m_waylandState.pointer->resource()));
 
@@ -814,6 +824,25 @@ void CWaylandPlatform::onTouchCancel() {
     // buttons act on press, so this release never clicks on a cancel, it only ends a drag
     window->mouseButton(Input::MOUSE_BUTTON_LEFT, false);
     window->mouseLeave();
+}
+
+void CWaylandPlatform::dispatchAxisFrame() {
+    const auto FRAME = std::exchange(m_waylandState.axisFrame, {});
+
+    // hold a ref: handlers can drop the last one, e.g. closing a popup
+    const auto window = m_currentWindow.lock();
+    if (!window)
+        return;
+
+    // a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
+    constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
+    const auto      DELTA                   = FRAME.delta * (FRAME.wheel ? WHEEL_SCROLL_MULTIPLIER : 1.F);
+
+    if (DELTA.x != 0)
+        window->mouseAxis(Input::AXIS_AXIS_HORIZONTAL, DELTA.x);
+
+    if (DELTA.y != 0)
+        window->mouseAxis(Input::AXIS_AXIS_VERTICAL, DELTA.y);
 }
 
 void CWaylandPlatform::resetKeyboardState() {

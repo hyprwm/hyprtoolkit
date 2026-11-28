@@ -76,6 +76,8 @@ namespace Hyprtoolkit {
         void                         onTouchUp(int32_t id);
         void                         onTouchCancel();
 
+        void                         dispatchAxisFrame();
+
         SP<CWaylandSessionLockState> aquireSessionLock();
 
         // dmabuf formats
@@ -129,6 +131,12 @@ namespace Hyprtoolkit {
                 Input::SKeyboardKeyEvent repeatKeyEvent;
                 ASP<CTimer>              repeatTimer;
             } seatState;
+
+            // scrolling is held until the frame, the source may come after the axis events
+            struct {
+                Hyprutils::Math::Vector2D delta;
+                bool                      wheel = false;
+            } axisFrame;
 
             struct {
                 bool        entered = false, enabled = false;
