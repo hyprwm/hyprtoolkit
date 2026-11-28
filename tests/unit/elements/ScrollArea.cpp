@@ -155,6 +155,40 @@ TEST(Element, scrollAreaThumbTracksScroll) {
     root.reset();
 }
 
+// regression: the content reached under the scrollbar. being deeper in the tree, it drew over
+// the bar and took its input, so the bar could not be grabbed. a shown bar now gets a gutter.
+TEST(Element, scrollAreaContentLeavesRoomForTheScrollbar) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox area = {{}, {200, 100}};
+
+    auto       root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto       scroll  = CScrollAreaBuilder::begin()->scrollY(true)->showScrollbar(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto       content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+
+    g_positioner->position(root, area);
+
+    ASSERT_EQ(scroll->impl->children.size(), 2u);
+    const auto strip = scroll->impl->children.at(1)->impl->position;
+    EXPECT_FLOAT_EQ(content->impl->position.x + content->impl->position.w, strip.x);
+
+    // the overflow is measured against what's left beside the bar
+    scroll->setScroll({0, 1000});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 400.F);
+
+    // once everything fits, the bar and its gutter go away
+    content->rebuild()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 50}})->commence();
+    g_positioner->position(root, area);
+
+    EXPECT_EQ(scroll->impl->children.size(), 1u);
+    EXPECT_FLOAT_EQ(content->impl->position.w, area.w);
+
+    root.reset();
+}
+
 // a viewport shorter than the minimum thumb length used to abort in std::clamp(x, min, track)
 // because track < min. the layout must survive it and keep the thumb within the track.
 TEST(Element, scrollAreaTinyViewportDoesNotCrash) {

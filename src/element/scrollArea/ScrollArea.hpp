@@ -55,6 +55,12 @@ namespace Hyprtoolkit {
 
         void                   clampMaxScroll();
 
+        // the area left for the content: shown scrollbars get a gutter of their own, so the
+        // content never reaches under them, draws over them or takes their input
+        Hyprutils::Math::Vector2D viewport();
+        // places the content layer at the scroll offset and refreshes the max scroll
+        void layoutContent();
+
         // max scroll offset per axis, 0 on an axis whose content fits. cached so an off-frame
         // clamp (a wheel event between layouts) does not re-measure the content mid-reflow and
         // snap the scroll. recalcMaxScroll() refreshes it once per reposition once the content

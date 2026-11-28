@@ -289,23 +289,20 @@ void CScrollAreaElement::reposition(const Hyprutils::Math::CBox& sbox, const Vec
     IElement::reposition(sbox);
 
     m_impl->clampMaxScroll();
+    m_impl->layoutContent();
 
-    // move the whole content layer by the scroll offset, then lay it (and the scrollbar
-    // strips) out. the strips carry no offset of their own, so they stay pinned to the edge.
-    m_impl->inner->setAbsolutePosition(-m_impl->data.currentScroll.round());
-    g_positioner->positionChildren(impl->self.lock(), {.growX = m_impl->data.scrollX, .growY = m_impl->data.scrollY});
+    if (!m_impl->data.showScrollbar)
+        return;
 
-    // content is laid out at its natural size now, so this reads the real overflow.
-    m_impl->recalcMaxScroll();
-    const auto SCROLL_BEFORE_CLAMP = m_impl->data.currentScroll;
-    m_impl->clampMaxScroll();
-    if (m_impl->data.currentScroll != SCROLL_BEFORE_CLAMP) {
-        m_impl->inner->setAbsolutePosition(-m_impl->data.currentScroll.round());
-        g_positioner->positionChildren(impl->self.lock());
-    }
+    // a bar that just appeared or went away changes the gutter, so the content makes room for it
+    const auto VIEWPORT = m_impl->viewport();
+    layoutScrollbars();
 
-    if (m_impl->data.showScrollbar)
-        layoutScrollbars();
+    if (m_impl->viewport() == VIEWPORT)
+        return;
+
+    m_impl->layoutContent();
+    layoutScrollbars();
 }
 
 Vector2D CScrollAreaElement::size() {
@@ -348,6 +345,29 @@ bool CScrollAreaElement::positioningDependsOnChild() {
     return false;
 }
 
+Vector2D SScrollAreaImpl::viewport() {
+    return self->impl->position.size() - Vector2D{vbar.shown ? SCROLLBAR_W : 0.F, hbar.shown ? SCROLLBAR_W : 0.F};
+}
+
+void SScrollAreaImpl::layoutContent() {
+    const auto SIZE = viewport();
+
+    // the offset rides on the inner layer's own position, scrollbars carry none and stay pinned to the edge
+    const auto layout = [this, &SIZE] {
+        inner->setAbsolutePosition(-data.currentScroll.round());
+        g_positioner->position(inner, {self->impl->position.pos() + inner->impl->absoluteOffset, {data.scrollX ? 99999999 : SIZE.x, data.scrollY ? 99999999 : SIZE.y}});
+    };
+
+    layout();
+
+    // content is laid out at its natural size now, so this reads the real overflow.
+    recalcMaxScroll();
+    const auto SCROLL_BEFORE_CLAMP = data.currentScroll;
+    clampMaxScroll();
+    if (data.currentScroll != SCROLL_BEFORE_CLAMP)
+        layout();
+}
+
 Vector2D SScrollAreaImpl::maxScroll() {
     return cachedMaxScroll;
 }
@@ -358,14 +378,15 @@ void SScrollAreaImpl::recalcMaxScroll() {
         return;
     }
 
-    cachedMaxScroll = (inner->impl->children.at(0)
-                           ->preferredSize({
-                               data.scrollX ? 99999999999 : self->impl->position.w,
-                               data.scrollY ? 99999999999 : self->impl->position.h,
-                           })
-                           .value_or(Vector2D{99999999, 99999999}) -
-                       self->impl->position.size())
-                          .clamp({0, 0});
+    const auto VIEWPORT = viewport();
+    cachedMaxScroll     = (inner->impl->children.at(0)
+                               ->preferredSize({
+                                   data.scrollX ? 99999999999 : VIEWPORT.x,
+                                   data.scrollY ? 99999999999 : VIEWPORT.y,
+                               })
+                               .value_or(Vector2D{99999999, 99999999}) -
+                           VIEWPORT)
+                              .clamp({0, 0});
 }
 
 void SScrollAreaImpl::clampMaxScroll() {
