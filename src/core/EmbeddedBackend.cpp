@@ -154,6 +154,11 @@ std::expected<SP<ISessionLockState>, eSessionLockError> CEmbeddedBackend::aquire
     return g_backendServices->sessionLock->acquire();
 }
 
+uint32_t CEmbeddedBackend::currentModifiers() {
+    // the embedder only hands over key events, not the seat
+    return 0;
+}
+
 SP<IEmbeddedSurface> CEmbeddedBackend::createSurface() {
     if (m_destroyed || m_destroyRequested)
         return nullptr;
