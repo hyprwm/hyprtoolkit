@@ -24,6 +24,7 @@ namespace Hyprtoolkit {
         SP<CPalette>             getPalette() override;
         std::vector<SP<IOutput>> getOutputs() override;
         std::expected<SP<ISessionLockState>, eSessionLockError> aquireSessionLock() override;
+        uint32_t                                                currentModifiers() override;
 
         SP<IEmbeddedSurface>                                    createSurface() override;
 

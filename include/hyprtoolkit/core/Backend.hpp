@@ -95,6 +95,12 @@ namespace Hyprtoolkit {
         */
         virtual std::expected<Hyprutils::Memory::CSharedPointer<ISessionLockState>, eSessionLockError> aquireSessionLock() = 0;
 
+        /*
+            Get the keyboard modifiers held right now, as a mask of Input::eKeyboardModifier.
+            Useful for mouse input, e.g. a ctrl+click. Embedded backends always report none.
+        */
+        virtual uint32_t currentModifiers() = 0;
+
         struct {
             /*
                 Get notified when a new output was added.

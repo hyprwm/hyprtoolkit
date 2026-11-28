@@ -247,6 +247,12 @@ std::expected<SP<ISessionLockState>, eSessionLockError> CBackend::aquireSessionL
     return g_backendServices->sessionLock->acquire();
 }
 
+uint32_t CBackend::currentModifiers() {
+    if (!g_waylandPlatform)
+        return 0;
+    return g_waylandPlatform->m_currentMods;
+}
+
 SP<IWindow> CBackend::openWindow(const SWindowCreationData& data) {
     if (!g_waylandPlatform)
         return nullptr;

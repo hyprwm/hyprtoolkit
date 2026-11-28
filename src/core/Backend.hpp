@@ -37,6 +37,7 @@ namespace Hyprtoolkit {
         virtual std::vector<SP<IOutput>> getOutputs();
         virtual SP<CPalette>             getPalette();
         virtual std::expected<SP<ISessionLockState>, eSessionLockError> aquireSessionLock();
+        virtual uint32_t                                                currentModifiers();
 
         // ======================= Internal fns ======================= //
 
