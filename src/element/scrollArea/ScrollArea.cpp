@@ -66,11 +66,11 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
     m_impl->data       = data;
     impl->clipChildren = true;
 
-    m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::eAxisAxis axis, float delta) {
+    m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
         if (m_impl->data.blockUserScroll)
             return;
 
-        const bool SCROLLING_X = axis == Input::AXIS_AXIS_HORIZONTAL;
+        const bool SCROLLING_X = e.axis == Input::AXIS_AXIS_HORIZONTAL;
 
         if (SCROLLING_X && !m_impl->data.scrollX)
             return;
@@ -78,9 +78,9 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
             return;
 
         if (SCROLLING_X)
-            m_impl->data.currentScroll.x += delta;
+            m_impl->data.currentScroll.x += e.delta;
         else
-            m_impl->data.currentScroll.y += delta;
+            m_impl->data.currentScroll.y += e.delta;
 
         m_impl->clampMaxScroll();
 

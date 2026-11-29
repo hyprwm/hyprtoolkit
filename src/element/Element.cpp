@@ -44,12 +44,15 @@ IElement::IElement() {
         if (impl->userFns.mouseButton)
             impl->userFns.mouseButton(button, down);
     });
-    impl->m_externalEvents.mouseAxis.listenStatic([this](Input::eAxisAxis axis, float delta) {
+    impl->m_externalEvents.mouseAxis.listenStatic([this](Input::SAxisEvent event) {
         if (!impl->userRequestedMouseInput)
             return;
 
         if (impl->userFns.mouseAxis)
-            impl->userFns.mouseAxis(axis, delta);
+            impl->userFns.mouseAxis(event.axis, event.delta);
+
+        if (impl->userFns.mouseAxis2)
+            impl->userFns.mouseAxis2(event);
     });
     impl->m_externalEvents.touchDown.listenStatic([this](Input::STouchEvent event) {
         if (impl->userFns.touchDown)
@@ -310,6 +313,10 @@ void IElement::setMouseButton(std::function<void(Input::eMouseButton, bool)>&& f
 
 void IElement::setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn) {
     impl->userFns.mouseAxis = std::move(fn);
+}
+
+void IElement::setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn) {
+    impl->userFns.mouseAxis2 = std::move(fn);
 }
 
 void IElement::setReceivesTouch(bool x) {

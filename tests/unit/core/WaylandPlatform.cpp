@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <vector>
 
 #include <core/platforms/WaylandPlatform.hpp>
 #include <hyprtoolkit/element/Textbox.hpp>
@@ -10,6 +11,7 @@
 #include "../tricks/Tricks.hpp"
 
 using namespace Hyprtoolkit;
+using namespace Hyprutils::Math;
 
 TEST(WaylandPlatform, homeEndReachTextbox) {
     Tests::Tricks::createBackendSupport();
@@ -81,6 +83,45 @@ TEST(WaylandPlatform, keyboardEnterReplacesPressedKeys) {
     EXPECT_EQ(platform.m_waylandState.seatState.pressedKeys, std::vector<uint32_t>({28, 42}));
     EXPECT_EQ(platform.m_waylandState.seatState.currentLayer, 0);
     EXPECT_EQ(platform.m_currentMods, 0);
+}
+
+class CAxisRecorder : public CWaylandWindow {
+  public:
+    CAxisRecorder() : CWaylandWindow(SWindowCreationData{}) {
+        ;
+    }
+
+    void mouseAxis(const Input::SAxisEvent& e) override {
+        m_events.emplace_back(e);
+    }
+
+    std::vector<Input::SAxisEvent> m_events;
+};
+
+TEST(WaylandPlatform, axisFrameForwardsWheelSteps) {
+    Tests::Tricks::createBackendSupport();
+
+    CWaylandPlatform platform;
+    auto             window  = makeShared<CAxisRecorder>();
+    platform.m_currentWindow = window;
+
+    // one notch down on a wheel, horizontal untouched
+    platform.m_waylandState.axisFrame = {
+        .delta    = {0, 15},
+        .value120 = {0, 120},
+        .source   = Input::AXIS_SOURCE_WHEEL,
+    };
+    platform.dispatchAxisFrame();
+
+    ASSERT_EQ(window->m_events.size(), 1);
+    EXPECT_EQ(window->m_events[0].axis, Input::AXIS_AXIS_VERTICAL);
+    EXPECT_FLOAT_EQ(window->m_events[0].delta, 60.F);
+    EXPECT_EQ(window->m_events[0].value120, 120);
+    EXPECT_EQ(window->m_events[0].source, Input::AXIS_SOURCE_WHEEL);
+
+    // the next frame starts clean
+    EXPECT_EQ(platform.m_waylandState.axisFrame.value120, Vector2D{});
+    EXPECT_EQ(platform.m_waylandState.axisFrame.source, Input::AXIS_SOURCE_UNKNOWN);
 }
 
 TEST(WaylandPlatform, keyboardLeaveClearsKeyboardState) {

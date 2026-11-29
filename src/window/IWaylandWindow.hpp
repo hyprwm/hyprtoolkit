@@ -52,7 +52,7 @@ namespace Hyprtoolkit {
         virtual SP<IWindow>               openPopup(const SWindowCreationData& data);
         virtual void                      mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseButton(const Input::eMouseButton button, bool state);
-        virtual void                      mouseAxis(const Input::eAxisAxis axis, float delta);
+        virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor);
         virtual void                      resetIM();
         virtual void                      onPreRender();

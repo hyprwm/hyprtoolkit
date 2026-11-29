@@ -295,11 +295,11 @@ void IWaylandWindow::mouseMove(const Hyprutils::Math::Vector2D& local) {
     IToolkitWindow::mouseMove(local);
 }
 
-void IWaylandWindow::mouseAxis(const Input::eAxisAxis axis, float delta) {
+void IWaylandWindow::mouseAxis(const Input::SAxisEvent& e) {
     if (!m_popups.empty())
         return;
 
-    IToolkitWindow::mouseAxis(axis, delta);
+    IToolkitWindow::mouseAxis(e);
 }
 
 void IWaylandWindow::setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor) {
