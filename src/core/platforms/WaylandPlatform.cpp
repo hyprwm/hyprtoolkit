@@ -442,8 +442,24 @@ void CWaylandPlatform::initSeat() {
                 window->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
             });
 
-            m_waylandState.pointer->setAxisSource([this](CCWlPointer* r, wl_pointer_axis_source source) {
-                m_waylandState.axisFrame.wheel = source == WL_POINTER_AXIS_SOURCE_WHEEL || source == WL_POINTER_AXIS_SOURCE_WHEEL_TILT;
+            m_waylandState.pointer->setAxisSource(
+                [this](CCWlPointer* r, wl_pointer_axis_source source) { m_waylandState.axisFrame.source = Input::axisSourceFromWayland(source); });
+
+            m_waylandState.pointer->setAxisValue120([this](CCWlPointer* r, wl_pointer_axis axis, int32_t value120) {
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.value120.x += value120;
+                else
+                    frame.value120.y += value120;
+            });
+
+            // seat v5-v7 send whole notches instead, v8+ only send value120
+            m_waylandState.pointer->setAxisDiscrete([this](CCWlPointer* r, wl_pointer_axis axis, int32_t discrete) {
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.value120.x += discrete * 120;
+                else
+                    frame.value120.y += discrete * 120;
             });
 
             m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t serial, wl_pointer_axis axis, wl_fixed_t delta) {
@@ -836,13 +852,14 @@ void CWaylandPlatform::dispatchAxisFrame() {
 
     // a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
     constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
-    const auto      DELTA                   = FRAME.delta * (FRAME.wheel ? WHEEL_SCROLL_MULTIPLIER : 1.F);
+    const bool      WHEEL                   = FRAME.source == Input::AXIS_SOURCE_WHEEL || FRAME.source == Input::AXIS_SOURCE_WHEEL_TILT;
+    const auto      DELTA                   = FRAME.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F);
 
-    if (DELTA.x != 0)
-        window->mouseAxis(Input::AXIS_AXIS_HORIZONTAL, DELTA.x);
+    if (DELTA.x != 0 || FRAME.value120.x != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_HORIZONTAL, .delta = sc<float>(DELTA.x), .value120 = sc<int32_t>(FRAME.value120.x), .source = FRAME.source});
 
-    if (DELTA.y != 0)
-        window->mouseAxis(Input::AXIS_AXIS_VERTICAL, DELTA.y);
+    if (DELTA.y != 0 || FRAME.value120.y != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(DELTA.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
 }
 
 void CWaylandPlatform::resetKeyboardState() {

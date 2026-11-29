@@ -66,7 +66,7 @@ TEST(Element, scrollAreaRebuild) {
 
     const auto rebuilt = scroll->rebuild()->blockUserScroll(true)->commence();
     scroll->setScroll({0, 100});
-    scroll->impl->m_externalEvents.mouseAxis.emit(Input::AXIS_AXIS_VERTICAL, 50.F);
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 50.F});
 
     EXPECT_EQ(rebuilt, scroll);
     EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 100.F);

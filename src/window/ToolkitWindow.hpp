@@ -46,7 +46,7 @@ namespace Hyprtoolkit {
         virtual void                      mouseEnter(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseButton(const Input::eMouseButton button, bool state);
-        virtual void                      mouseAxis(const Input::eAxisAxis axis, float delta);
+        virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      mouseLeave();
 
         virtual void                      keyboardKey(const Input::SKeyboardKeyEvent& e);

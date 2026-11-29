@@ -141,17 +141,22 @@ TEST_F(CEmbeddedSurfaceTest, mouseInputCanBeDisabled) {
 }
 
 TEST_F(CEmbeddedSurfaceTest, mouseAxisPreservesDelta) {
-    const auto element  = CEmbeddedTestElement::create();
-    float      received = 0.F;
+    const auto        element  = CEmbeddedTestElement::create();
+    float             received = 0.F;
+    Input::SAxisEvent receivedEvent;
     element->setReceivesMouse(true);
     element->setMouseAxis([&received](Input::eAxisAxis axis, float delta) {
         EXPECT_EQ(axis, Input::AXIS_AXIS_VERTICAL);
         received = delta;
     });
+    element->setMouseAxis2([&receivedEvent](const Input::SAxisEvent& e) { receivedEvent = e; });
 
-    element->impl->m_externalEvents.mouseAxis.emit(Input::AXIS_AXIS_VERTICAL, -2.75F);
+    element->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = -2.75F, .value120 = -30, .source = Input::AXIS_SOURCE_WHEEL});
 
     EXPECT_FLOAT_EQ(received, -2.75F);
+    EXPECT_FLOAT_EQ(receivedEvent.delta, -2.75F);
+    EXPECT_EQ(receivedEvent.value120, -30);
+    EXPECT_EQ(receivedEvent.source, Input::AXIS_SOURCE_WHEEL);
 }
 
 TEST_F(CEmbeddedSurfaceTest, alwaysHoveredElementReceivesPointerEventsOnce) {

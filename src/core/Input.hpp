@@ -7,4 +7,5 @@
 
 namespace Hyprtoolkit::Input {
     eMouseButton buttonFromWayland(uint32_t wl);
+    eAxisSource  axisSourceFromWayland(uint32_t wl);
 }

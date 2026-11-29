@@ -135,7 +135,8 @@ namespace Hyprtoolkit {
             // scrolling is held until the frame, the source may come after the axis events
             struct {
                 Hyprutils::Math::Vector2D delta;
-                bool                      wheel = false;
+                Hyprutils::Math::Vector2D value120;
+                Input::eAxisSource        source = Input::AXIS_SOURCE_UNKNOWN;
             } axisFrame;
 
             struct {

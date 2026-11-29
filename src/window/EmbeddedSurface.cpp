@@ -170,7 +170,7 @@ void CEmbeddedSurface::pointerButton(Input::eMouseButton button, bool pressed) {
 void CEmbeddedSurface::pointerAxis(Input::eAxisAxis axis, float delta) {
     if (!m_valid)
         return;
-    mouseAxis(axis, delta);
+    mouseAxis({.axis = axis, .delta = delta});
 }
 
 void CEmbeddedSurface::pointerLeave() {

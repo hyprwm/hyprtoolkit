@@ -21,6 +21,21 @@ namespace Hyprtoolkit::Input {
         AXIS_AXIS_VERTICAL,
     };
 
+    enum eAxisSource : uint8_t {
+        AXIS_SOURCE_UNKNOWN,
+        AXIS_SOURCE_WHEEL,
+        AXIS_SOURCE_FINGER,
+        AXIS_SOURCE_CONTINUOUS,
+        AXIS_SOURCE_WHEEL_TILT,
+    };
+
+    struct SAxisEvent {
+        eAxisAxis   axis     = AXIS_AXIS_VERTICAL;
+        float       delta    = 0.F;
+        int32_t     value120 = 0; // wheel steps, 120 per notch. 0 if not known
+        eAxisSource source   = AXIS_SOURCE_UNKNOWN;
+    };
+
     enum eKeyboardModifier : uint8_t {
         HT_MODIFIER_SHIFT = (1 << 0),
         HT_MODIFIER_CAPS  = (1 << 1),

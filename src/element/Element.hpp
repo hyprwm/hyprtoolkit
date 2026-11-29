@@ -63,7 +63,7 @@ namespace Hyprtoolkit {
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> mouseMove;  // local coords
             Hyprutils::Signal::CSignalT<Input::eMouseButton, bool> mouseButton;
             Hyprutils::Signal::CSignalT<>                          mouseLeave;
-            Hyprutils::Signal::CSignalT<Input::eAxisAxis, float>   mouseAxis;
+            Hyprutils::Signal::CSignalT<Input::SAxisEvent>         mouseAxis;
             Hyprutils::Signal::CSignalT<Input::SKeyboardKeyEvent>  key;
             Hyprutils::Signal::CSignalT<Input::STouchEvent>        touchDown;
             Hyprutils::Signal::CSignalT<Input::STouchEvent>        touchMotion;
@@ -79,6 +79,7 @@ namespace Hyprtoolkit {
             std::function<void(const Hyprutils::Math::Vector2D&)> mouseMove;
             std::function<void(Input::eMouseButton, bool)>        mouseButton;
             std::function<void(Input::eAxisAxis, float)>          mouseAxis;
+            std::function<void(const Input::SAxisEvent&)>         mouseAxis2;
             std::function<void(const Input::STouchEvent&)>        touchDown;
             std::function<void(const Input::STouchEvent&)>        touchMotion;
             std::function<void(const Input::STouchEvent&)>        touchUp;

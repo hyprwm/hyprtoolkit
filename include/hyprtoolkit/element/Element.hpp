@@ -65,6 +65,8 @@ namespace Hyprtoolkit {
         virtual void setMouseMove(std::function<void(const Hyprutils::Math::Vector2D&)>&& fn);
         virtual void setMouseButton(std::function<void(Input::eMouseButton, bool)>&& fn);
         virtual void setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn);
+        // like setMouseAxis, but with the wheel steps and the source of the scroll
+        virtual void setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn);
         virtual void setReceivesTouch(bool x);
         virtual void setTouchDown(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchMotion(std::function<void(const Input::STouchEvent&)>&& fn);

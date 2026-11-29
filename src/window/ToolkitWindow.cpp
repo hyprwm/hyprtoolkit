@@ -287,15 +287,15 @@ void IToolkitWindow::mouseButton(const Input::eMouseButton button, bool state) {
     }
 }
 
-void IToolkitWindow::mouseAxis(const Input::eAxisAxis axis, float delta) {
+void IToolkitWindow::mouseAxis(const Input::SAxisEvent& ev) {
 
     if (m_mainHoverElement && m_mainHoverElement->m_el)
-        m_mainHoverElement->m_el->impl->m_externalEvents.mouseAxis.emit(axis, delta);
+        m_mainHoverElement->m_el->impl->m_externalEvents.mouseAxis.emit(ev);
 
     for (const auto& e : m_hoveredElements) {
         if (!e->m_el || (m_mainHoverElement && e->m_el == m_mainHoverElement->m_el))
             continue;
-        e->m_el->impl->m_externalEvents.mouseAxis.emit(axis, delta);
+        e->m_el->impl->m_externalEvents.mouseAxis.emit(ev);
     }
 }
 
