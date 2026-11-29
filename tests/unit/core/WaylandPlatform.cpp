@@ -115,7 +115,7 @@ TEST(WaylandPlatform, axisFrameForwardsWheelSteps) {
 
     ASSERT_EQ(window->m_events.size(), 1);
     EXPECT_EQ(window->m_events[0].axis, Input::AXIS_AXIS_VERTICAL);
-    EXPECT_FLOAT_EQ(window->m_events[0].delta, 60.F);
+    EXPECT_FLOAT_EQ(window->m_events[0].delta, 15.F);
     EXPECT_EQ(window->m_events[0].value120, 120);
     EXPECT_EQ(window->m_events[0].source, Input::AXIS_SOURCE_WHEEL);
 

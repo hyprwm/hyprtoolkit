@@ -50,6 +50,28 @@ TEST(Element, scrollAreaClampsToContentOverflow) {
     root.reset();
 }
 
+// a wheel notch is only ~15px, so the area boosts it. Touchpads already scroll by the pixel.
+TEST(Element, scrollAreaBoostsWheelOnly) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox area = {{}, {200, 100}};
+
+    auto       root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto       scroll  = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto       content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+    g_positioner->position(root, area);
+    g_positioner->positionChildren(root);
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F, .source = Input::AXIS_SOURCE_FINGER});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 15.F);
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F, .value120 = 120, .source = Input::AXIS_SOURCE_WHEEL});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 75.F);
+}
+
 TEST(Element, scrollAreaRebuild) {
     Tests::Tricks::createBackendSupport();
 

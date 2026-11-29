@@ -850,16 +850,11 @@ void CWaylandPlatform::dispatchAxisFrame() {
     if (!window)
         return;
 
-    // a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
-    constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
-    const bool      WHEEL                   = FRAME.source == Input::AXIS_SOURCE_WHEEL || FRAME.source == Input::AXIS_SOURCE_WHEEL_TILT;
-    const auto      DELTA                   = FRAME.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F);
+    if (FRAME.delta.x != 0 || FRAME.value120.x != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_HORIZONTAL, .delta = sc<float>(FRAME.delta.x), .value120 = sc<int32_t>(FRAME.value120.x), .source = FRAME.source});
 
-    if (DELTA.x != 0 || FRAME.value120.x != 0)
-        window->mouseAxis({.axis = Input::AXIS_AXIS_HORIZONTAL, .delta = sc<float>(DELTA.x), .value120 = sc<int32_t>(FRAME.value120.x), .source = FRAME.source});
-
-    if (DELTA.y != 0 || FRAME.value120.y != 0)
-        window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(DELTA.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
+    if (FRAME.delta.y != 0 || FRAME.value120.y != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(FRAME.delta.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
 }
 
 void CWaylandPlatform::resetKeyboardState() {

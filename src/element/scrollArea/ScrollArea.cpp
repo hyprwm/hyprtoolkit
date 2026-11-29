@@ -22,6 +22,9 @@ constexpr float THUMB_IDLE_A  = 0.4F;
 constexpr float THUMB_HOT_A   = 0.7F;
 constexpr float TRACK_A       = 0.18F;
 
+// a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
+constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
+
 // thumb gets brighter while hovered or dragged
 static void refreshThumbColor(SScrollbar& bar) {
     if (!bar.thumb)
@@ -77,10 +80,13 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
         if (!SCROLLING_X && !m_impl->data.scrollY)
             return;
 
+        const bool  WHEEL = e.source == Input::AXIS_SOURCE_WHEEL || e.source == Input::AXIS_SOURCE_WHEEL_TILT;
+        const float DELTA = e.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F);
+
         if (SCROLLING_X)
-            m_impl->data.currentScroll.x += e.delta;
+            m_impl->data.currentScroll.x += DELTA;
         else
-            m_impl->data.currentScroll.y += e.delta;
+            m_impl->data.currentScroll.y += DELTA;
 
         m_impl->clampMaxScroll();
 
