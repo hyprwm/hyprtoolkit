@@ -8,7 +8,10 @@
 using namespace Hyprtoolkit;
 
 CWaylandSessionLockState::CWaylandSessionLockState(SP<CCExtSessionLockV1> lock) : m_lock(lock) {
-    m_lock->setLocked([this](CCExtSessionLockV1* r) { m_sessionLocked = true; });
+    m_lock->setLocked([this](CCExtSessionLockV1* r) {
+        m_sessionLocked = true;
+        m_events.locked.emit();
+    });
     m_lock->setFinished([this](CCExtSessionLockV1* r) {
         g_logger->log(HT_LOG_ERROR, "We got denied by the compositor to be the exclusive lock screen client. Is there another lock screen active?");
         m_denied = true;
@@ -41,6 +44,10 @@ void CWaylandSessionLockState::unlock() {
     }
 
     m_lockSurfaces.clear();
+}
+
+bool CWaylandSessionLockState::locked() {
+    return m_sessionLocked && !m_sessionUnlocked;
 }
 
 void CWaylandSessionLockState::onOutputRemoved(uint32_t outputHandle) {
