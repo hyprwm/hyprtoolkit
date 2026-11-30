@@ -33,14 +33,20 @@ void CTextboxElement::init() {
     m_impl->text = CTextBuilder::begin()
                        ->text(std::string{m_impl->data.text})
                        ->color([] { return g_palette->m_colors.text; })
-                       ->callback([this] { impl->window->scheduleReposition(impl->self); })
+                       ->callback([this] {
+                           if (impl->window)
+                               impl->window->scheduleReposition(impl->self);
+                       })
                        ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
                        ->commence();
 
     m_impl->placeholder = CTextBuilder::begin()
                               ->text(std::string{m_impl->data.placeholder})
                               ->color([] { return g_palette->m_colors.text.darken(0.4F); })
-                              ->callback([this] { impl->window->scheduleReposition(impl->self); })
+                              ->callback([this] {
+                                  if (impl->window)
+                                      impl->window->scheduleReposition(impl->self);
+                              })
                               ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
                               ->commence();
 
