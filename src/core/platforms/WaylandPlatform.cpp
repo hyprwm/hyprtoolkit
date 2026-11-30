@@ -557,8 +557,10 @@ void CWaylandPlatform::setClipboard(const std::string& text) {
     });
 
     m_waylandState.currentSource->setCancelled([this](CCWlDataSource*) {
-        m_waylandState.currentSource.reset();
         m_waylandState.currentSourceText.clear();
+
+        // destroys this closure, has to be last
+        m_waylandState.currentSource.reset();
     });
 
     m_waylandState.dataDevice->sendSetSelection(m_waylandState.currentSource.get(), m_lastEnterSerial);
