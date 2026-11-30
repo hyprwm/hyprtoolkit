@@ -424,6 +424,32 @@ TEST_F(CEmbeddedSurfaceTest, touchIsCapturedByInitialTarget) {
     EXPECT_EQ(motions.front().timeMs, 20);
 }
 
+TEST_F(CEmbeddedSurfaceTest, touchHandlersCanCloseTheSurface) {
+    const auto element = CEmbeddedTestElement::create();
+    element->setReceivesTouch(true);
+    m_surface->rootElement()->addChild(element);
+    element->impl->position = {10, 10, 50, 50};
+
+    int ups = 0, cancels = 0;
+    element->setTouchUp([&](const Input::STouchEvent&) {
+        ++ups;
+        m_surface->close();
+    });
+    element->setTouchCancel([&](const Input::STouchEvent&) {
+        ++cancels;
+        m_surface->close();
+    });
+
+    m_surface->touchDown(1, {15, 15}, 10);
+    m_surface->touchUp(1, 20);
+    EXPECT_EQ(ups, 1);
+
+    m_surface->open();
+    m_surface->touchDown(2, {15, 15}, 30);
+    m_surface->touchCancel(2, 40);
+    EXPECT_EQ(cancels, 1);
+}
+
 TEST_F(CEmbeddedSurfaceTest, cancelledPrimaryTouchDoesNotClick) {
     const auto element = CEmbeddedTestElement::create();
     element->setReceivesMouse(true);
