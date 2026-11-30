@@ -20,6 +20,7 @@ namespace Hyprtoolkit {
         virtual std::string                           port();
         virtual std::string                           desc();
         virtual uint32_t                              fps();
+        virtual Hyprutils::Math::Vector2D             pixelSize();
 
         uint32_t                                      m_id       = 0;
         bool                                          m_focused  = false;
@@ -28,7 +29,7 @@ namespace Hyprtoolkit {
         struct {
             bool                        done      = false;
             Hyprutils::Math::eTransform transform = Hyprutils::Math::HYPRUTILS_TRANSFORM_NORMAL;
-            Hyprutils::Math::Vector2D   size;
+            Hyprutils::Math::Vector2D   size; // not rotated
             uint32_t                    fps   = 60;
             uint32_t                    scale = 1;
             std::string                 name  = "";
