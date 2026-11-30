@@ -51,6 +51,7 @@ namespace Hyprtoolkit {
         virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      mouseLeave();
 
+        virtual void                      setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn);
         virtual void                      keyboardKey(const Input::SKeyboardKeyEvent& e);
         virtual void                      unfocusKeyboard();
         virtual void                      setKeyboardFocus(SP<IElement>);
@@ -67,18 +68,18 @@ namespace Hyprtoolkit {
         void                              updateTooltipTarget(SP<IElement> el);
 
         // whether an element is in this window and not hidden
-        bool                              reachable(const WP<IElement>& el) const;
+        bool reachable(const WP<IElement>& el) const;
 
-        void                              trackClick(Input::eMouseButton button);
+        void trackClick(Input::eMouseButton button);
 
-        void                              initElementIfNeeded(SP<IElement>);
+        void initElementIfNeeded(SP<IElement>);
 
         // Damage ring is in pixel coords
-        CDamageRing                        m_damageRing;
-        bool                               m_needsFrame = true;
-        WP<IToolkitWindow>                 m_self;
-        Hyprutils::Math::Vector2D          m_mousePos;
-        bool                               m_mouseIsDown = false;
+        CDamageRing               m_damageRing;
+        bool                      m_needsFrame = true;
+        WP<IToolkitWindow>        m_self;
+        Hyprutils::Math::Vector2D m_mousePos;
+        bool                      m_mouseIsDown = false;
 
         struct {
             Input::eMouseButton                   button = Input::MOUSE_BUTTON_UNKNOWN;
@@ -88,17 +89,20 @@ namespace Hyprtoolkit {
             uint32_t                              count = 0;
         } m_lastClick;
 
-        std::string                        m_currentInput       = "";
-        size_t                             m_currentInputCursor = 0;
+        std::string                                          m_currentInput       = "";
+        size_t                                               m_currentInputCursor = 0;
 
-        SP<SToolkitFocusLock>              m_mainHoverElement;
-        std::vector<SP<SToolkitFocusLock>> m_hoveredElements;
-        WP<IElement>                       m_keyboardFocus;
-        bool                               m_scheduledRender   = false;
-        bool                               m_opaqueRegionDirty = true;
-        std::function<ePointerShape()>     m_pointerFn         = nullptr;
+        SP<SToolkitFocusLock>                                m_mainHoverElement;
+        std::vector<SP<SToolkitFocusLock>>                   m_hoveredElements;
+        WP<IElement>                                         m_keyboardFocus;
 
-        std::vector<WP<IElement>>          m_needsReposition;
+        std::function<bool(const Input::SKeyboardKeyEvent&)> m_keyFilter;
+
+        bool                                                 m_scheduledRender   = false;
+        bool                                                 m_opaqueRegionDirty = true;
+        std::function<ePointerShape()>                       m_pointerFn         = nullptr;
+
+        std::vector<WP<IElement>>                            m_needsReposition;
 
         struct {
             SP<IToolkitWindow>    tooltipPopup;

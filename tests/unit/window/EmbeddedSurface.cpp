@@ -669,6 +669,30 @@ TEST_F(CEmbeddedSurfaceTest, textboxReportsFocusChanges) {
     EXPECT_EQ(log, (std::vector<std::string>{"first in", "first out", "second in", "second out"}));
 }
 
+TEST_F(CEmbeddedSurfaceTest, keyFilterConsumesKeys) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto textbox = CTextboxBuilder::begin()->commence();
+    m_surface->rootElement()->addChild(textbox);
+    textbox->focus();
+
+    std::string seen;
+    m_surface->IWindow::m_events.keyboardKey.listenStatic([&seen](Input::SKeyboardKeyEvent e) { seen += e.utf8; });
+
+    const auto type = [this](const std::string& utf8) { m_surface->keyboardKey(Input::SKeyboardKeyEvent{.utf8 = utf8}); };
+
+    m_surface->setKeyFilter([](const Input::SKeyboardKeyEvent& e) { return e.utf8 == "b"; });
+    type("a");
+    type("b");
+    type("c");
+    EXPECT_EQ(seen, "ac");
+    EXPECT_EQ(textbox->currentText(), "ac");
+
+    m_surface->setKeyFilter(nullptr);
+    type("b");
+    EXPECT_EQ(textbox->currentText(), "acb");
+}
+
 class CRecordingTextInput final : public ITextInput {
   public:
     void activate(EmbeddedSurfaceID surface, const CBox& cursorBox, const std::string& surroundingText, size_t cursor) override {

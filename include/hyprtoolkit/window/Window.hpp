@@ -4,6 +4,8 @@
 #include <hyprutils/signal/Signal.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 
+#include <functional>
+
 #include "../core/Input.hpp"
 
 namespace Hyprtoolkit {
@@ -100,6 +102,10 @@ namespace Hyprtoolkit {
         // must be called from a pointer-press handler so the latest button
         // serial is fresh. no-op for layer, lock, popup.
         virtual void startInteractiveResize(eResizeEdge edges) {}
+
+        // sees key events before anything else. Return true to consume one: neither
+        // m_events.keyboardKey nor the focused element will get it.
+        virtual void setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {}
 
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
