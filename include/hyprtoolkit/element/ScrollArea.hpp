@@ -39,6 +39,8 @@ namespace Hyprtoolkit {
         virtual Hyprutils::Math::Vector2D                     size();
 
         Hyprutils::Math::Vector2D                             getCurrentScroll();
+        // as of the last layout
+        Hyprutils::Math::Vector2D                             getMaxScroll();
         void                                                  setScroll(const Hyprutils::Math::Vector2D&);
 
         // user children are routed into the inner scrolled layer

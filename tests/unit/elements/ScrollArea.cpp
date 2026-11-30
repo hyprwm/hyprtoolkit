@@ -47,6 +47,8 @@ TEST(Element, scrollAreaClampsToContentOverflow) {
     scroll->setScroll({300, 120});
     EXPECT_FLOAT_EQ(scroll->getCurrentScroll().x, 0.F);
 
+    EXPECT_EQ(scroll->getMaxScroll(), Vector2D(0, 400));
+
     root.reset();
 }
 
