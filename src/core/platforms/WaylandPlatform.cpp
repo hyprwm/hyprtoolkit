@@ -239,6 +239,9 @@ SP<IWaylandWindow> CWaylandPlatform::windowForSurf(wl_proxy* proxy) {
 
     if (m_sessionLockState) {
         for (const auto& w : m_sessionLockState->m_lockSurfaces) {
+            if (!w)
+                continue;
+
             if (w->m_waylandState.surface && w->m_waylandState.surface->resource() == proxy)
                 return w.lock();
         }
