@@ -402,7 +402,9 @@ std::optional<size_t> STextImpl::vecToOffset(const Vector2D& vec) {
     if (index == -1)
         return std::nullopt;
 
-    return index + trailing;
+    // trailing is in characters, but offsets are in bytes
+    const char* TEXT = pango_layout_get_text(LAYOUT);
+    return g_utf8_offset_to_pointer(TEXT + index, trailing) - TEXT;
 }
 
 float STextImpl::getCursorPos(size_t offset) {

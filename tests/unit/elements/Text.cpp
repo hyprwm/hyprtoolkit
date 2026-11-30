@@ -253,3 +253,18 @@ TEST(Element, textCharPosition) {
 
     text.reset();
 }
+
+TEST(Element, textOffsetsLandOnCharacters) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text = CTextBuilder::begin()->text("éa")->commence();
+
+    const auto E = text->m_impl->getCharBox(0);
+    const auto A = text->m_impl->getCharBox(2);
+    ASSERT_GT(E.w, 0);
+
+    EXPECT_EQ(text->m_impl->vecToOffset({E.x + (E.w * 0.1), E.h / 2}), 0);
+    EXPECT_EQ(text->m_impl->vecToOffset({E.x + (E.w * 0.9), E.h / 2}), 2); // é is two bytes
+    EXPECT_EQ(text->m_impl->vecToOffset({A.x + (A.w * 0.1), A.h / 2}), 2);
+    EXPECT_EQ(text->m_impl->vecToOffset({A.x + (A.w * 0.9), A.h / 2}), 3);
+}
