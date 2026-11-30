@@ -8,6 +8,7 @@
 #include "hyprtoolkit/element/ScrollArea.hpp"
 #include "hyprtoolkit/element/ColumnLayout.hpp"
 #include "hyprtoolkit/element/Null.hpp"
+#include "hyprtoolkit/element/RowLayout.hpp"
 #include "window/EmbeddedSurface.hpp"
 
 #include "../tricks/Tricks.hpp"
@@ -189,6 +190,26 @@ TEST_F(CEmbeddedSurfaceTest, rootReflowPreservesConfiguredBounds) {
             }
         }
     }
+}
+
+TEST_F(CEmbeddedSurfaceTest, marginAndGrowChangesRelayout) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row   = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    const auto child = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence();
+    row->addChild(child);
+    m_surface->rootElement()->addChild(row);
+    m_surface->resize({100, 50}, {100, 50}, 1.F);
+    m_surface->onPreRender();
+    EXPECT_EQ(child->impl->position, CBox(0, 20, 10, 10));
+
+    child->setGrow(true, false);
+    m_surface->onPreRender();
+    EXPECT_EQ(child->impl->position, CBox(0, 20, 100, 10));
+
+    row->setMargin(5);
+    m_surface->onPreRender();
+    EXPECT_EQ(child->impl->position, CBox(5, 20, 90, 10));
 }
 
 TEST_F(CEmbeddedSurfaceTest, mouseInputCanBeDisabled) {

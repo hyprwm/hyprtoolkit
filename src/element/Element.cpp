@@ -115,13 +115,18 @@ std::optional<Hyprutils::Math::Vector2D> IElement::maximumSize(const Hyprutils::
 }
 
 void IElement::setGrow(bool grow) {
-    impl->growH = grow;
-    impl->growV = grow;
+    setGrow(grow, grow);
 }
 
 void IElement::setGrow(bool growH, bool growV) {
+    if (impl->growH == growH && impl->growV == growV)
+        return;
+
     impl->growH = growH;
     impl->growV = growV;
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
 }
 
 static void installOpacityAnimation(IElement* element, const SAnimation& animation) {
@@ -267,7 +272,13 @@ bool IElement::alwaysGetMouseInput() {
 }
 
 void IElement::setMargin(float thick) {
+    if (impl->margin == thick)
+        return;
+
     impl->margin = thick;
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
 }
 
 void IElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize) {
