@@ -113,6 +113,7 @@ namespace Hyprtoolkit::LinearLayout {
                 }
 
                 // squeeze the last element in
+                child->impl->setFailedPositioning(false);
                 sizes.at(i) = MAX - used;
                 used = MAX;
                 continue;
