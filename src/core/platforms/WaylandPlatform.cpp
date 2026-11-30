@@ -431,7 +431,10 @@ void CWaylandPlatform::initSeat() {
 #undef GET_MOD_STATE
             });
 
-            m_waylandState.keyboard->setKey([this](CCWlKeyboard* r, uint32_t serial, uint32_t time, uint32_t key, wl_keyboard_key_state state) { //
+            m_waylandState.keyboard->setKey([this](CCWlKeyboard* r, uint32_t serial, uint32_t time, uint32_t key, wl_keyboard_key_state state) {
+                if (state == WL_KEYBOARD_KEY_STATE_PRESSED)
+                    m_lastInputSerial = serial;
+
                 onKey(key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
             });
 
@@ -497,8 +500,10 @@ void CWaylandPlatform::initSeat() {
                 if (!window)
                     return;
 
-                if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+                if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
                     m_lastPointerButtonPressSerial = serial;
+                    m_lastInputSerial              = serial;
+                }
 
                 window->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
             });
@@ -548,6 +553,7 @@ void CWaylandPlatform::initSeat() {
             m_waylandState.touch = makeShared<CCWlTouch>(m_waylandState.seat->sendGetTouch());
 
             m_waylandState.touch->setDown([this](CCWlTouch* r, uint32_t serial, uint32_t time, wl_proxy* surf, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+                m_lastInputSerial = serial;
                 onTouchDown(windowForSurf(surf), id, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
             });
             m_waylandState.touch->setMotion(
@@ -639,7 +645,7 @@ void CWaylandPlatform::setClipboard(const std::string& text) {
         m_waylandState.currentSource.reset();
     });
 
-    m_waylandState.dataDevice->sendSetSelection(m_waylandState.currentSource.get(), m_lastEnterSerial);
+    m_waylandState.dataDevice->sendSetSelection(m_waylandState.currentSource.get(), inputSerial());
     wl_display_flush(m_waylandState.display);
 }
 
@@ -962,6 +968,10 @@ void CWaylandPlatform::dispatchAxisFrame() {
 
     if (FRAME.delta.y != 0 || FRAME.value120.y != 0)
         window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(FRAME.delta.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
+}
+
+uint32_t CWaylandPlatform::inputSerial() const {
+    return m_lastInputSerial ? m_lastInputSerial : m_lastEnterSerial;
 }
 
 void CWaylandPlatform::resetKeyboardState() {
