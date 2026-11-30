@@ -73,6 +73,7 @@ namespace Hyprtoolkit {
         size_t                    moveLineForwards() const;
         size_t                    moveWordBackwards() const;
         size_t                    moveWordForwards() const;
+        size_t                    clampToChar(size_t byte) const;
         size_t                    moveCharBackwards() const;
         size_t                    moveCharForwards() const;
         void                      updateLabel(bool textEdited = false);

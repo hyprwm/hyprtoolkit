@@ -52,6 +52,9 @@ namespace Hyprtoolkit {
         std::string_view                                   currentText();
         size_t                                             cursorPos() const;
         std::tuple<ssize_t, ssize_t>                       selection() const;
+        // in bytes, like cursorPos(). The cursor goes to the end, an empty selection only moves it
+        void                                               setSelection(size_t begin, size_t end);
+        void                                               selectAll();
         void                                               setText(std::string text);
         void                                               setPassword(bool password);
 
