@@ -87,6 +87,12 @@ void IToolkitWindow::scheduleFrame() {
 void IToolkitWindow::onPreRender() {
     g_animationManager->tick();
 
+    // elements that got removed lose the keyboard. Not on removal, taking one out and adding it right back is fine
+    if (m_keyboardFocus && m_keyboardFocus->impl->window != m_self) {
+        unfocusKeyboard();
+        resetIM();
+    }
+
     // simplify repositions: step 1, expand ancestors
     for (auto& e : m_needsReposition) {
         if (!e)
