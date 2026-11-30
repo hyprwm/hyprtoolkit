@@ -262,10 +262,10 @@ void CEmbeddedSurface::touchUp(int32_t id, uint32_t timeMs) {
     if (!m_valid)
         return;
 
-    if (const auto focus = m_touchFocus.find(id); focus != m_touchFocus.end()) {
-        if (const auto target = focus->second.element.lock())
-            target->impl->m_externalEvents.touchUp.emit(Input::STouchEvent{.id = id, .local = focus->second.lastLocal, .timeMs = timeMs});
-        m_touchFocus.erase(focus);
+    // take it out first, handlers can close the surface
+    if (const auto focus = m_touchFocus.extract(id)) {
+        if (const auto target = focus.mapped().element.lock())
+            target->impl->m_externalEvents.touchUp.emit(Input::STouchEvent{.id = id, .local = focus.mapped().lastLocal, .timeMs = timeMs});
         return;
     }
 
@@ -282,10 +282,10 @@ void CEmbeddedSurface::touchCancel(int32_t id, uint32_t timeMs) {
     if (!m_valid)
         return;
 
-    if (const auto focus = m_touchFocus.find(id); focus != m_touchFocus.end()) {
-        if (const auto target = focus->second.element.lock())
-            target->impl->m_externalEvents.touchCancel.emit(Input::STouchEvent{.id = id, .local = focus->second.lastLocal, .timeMs = timeMs});
-        m_touchFocus.erase(focus);
+    // take it out first, handlers can close the surface
+    if (const auto focus = m_touchFocus.extract(id)) {
+        if (const auto target = focus.mapped().element.lock())
+            target->impl->m_externalEvents.touchCancel.emit(Input::STouchEvent{.id = id, .local = focus.mapped().lastLocal, .timeMs = timeMs});
         return;
     }
 
