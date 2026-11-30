@@ -39,6 +39,7 @@ namespace Hyprtoolkit {
     };
 
     struct SCheckboxData {
+        std::string                                                                    label;
         bool                                                                           toggled = false;
         eCheckboxStyle                                                                 style   = HT_CHECKBOX_STYLE_CHECKMARK;
         std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)> onToggled;
@@ -54,8 +55,10 @@ namespace Hyprtoolkit {
         SP<CRectangleElement>                           background;
         SP<IElement>                                    foreground;
 
-        bool                                            labelChanged = true;
+        // only present with a label
+        SP<CRowLayoutElement> layout;
+        SP<CTextElement>      label;
 
-        bool                                            primedForUp = false;
+        bool                  primedForUp = false;
     };
 }
