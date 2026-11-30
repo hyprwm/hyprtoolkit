@@ -79,6 +79,9 @@ namespace Hyprtoolkit {
 
         void                         dispatchAxisFrame();
 
+        // serial of the last press of anything, or of the last enter if there wasn't one yet
+        uint32_t                     inputSerial() const;
+
         SP<CWaylandSessionLockState> aquireSessionLock();
 
         // dmabuf formats
@@ -166,6 +169,7 @@ namespace Hyprtoolkit {
         std::optional<int32_t>          m_touchId;
         uint32_t                        m_currentMods     = 0; // HT modifiers, not xkb
         uint32_t                        m_lastEnterSerial = 0;
+        uint32_t                        m_lastInputSerial = 0; // key, button or touch press
         // xdg_toplevel.resize requires the serial of a button PRESS, not release.
         uint32_t                     m_lastPointerButtonPressSerial = 0;
 
