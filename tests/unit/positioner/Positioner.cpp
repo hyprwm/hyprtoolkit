@@ -2,9 +2,12 @@
 
 #include <layout/Positioner.hpp>
 #include <element/Element.hpp>
+#include <hyprtoolkit/element/Button.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/RowLayout.hpp>
 #include <hyprtoolkit/element/ColumnLayout.hpp>
+
+#include "../tricks/Tricks.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -176,4 +179,24 @@ TEST(Positioner, rowLayoutOverflowShrinkDoesNotUnderflow) {
     EXPECT_LE(a->impl->position.w, 200);
     EXPECT_LE(b->impl->position.w, 200);
     EXPECT_LE(c->impl->position.w, 200);
+}
+
+// a child that didn't fit has to come back once there's room to squeeze it in, even if
+// that's less than it would like to have.
+TEST(Positioner, rowLayoutSqueezedChildRecovers) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row    = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(0)->commence();
+    const auto fixed  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {50, 50}})->commence();
+    const auto button = CButtonBuilder::begin()->label("Button")->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 50}})->commence();
+    row->addChild(fixed);
+    row->addChild(button);
+
+    g_positioner->position(row, {{}, {55, 50}});
+    EXPECT_TRUE(button->impl->failedPositioning);
+
+    g_positioner->position(row, {{}, {500, 50}});
+    EXPECT_FALSE(button->impl->failedPositioning);
+    EXPECT_EQ(button->impl->position.x, 50);
+    EXPECT_EQ(button->impl->position.w, 450);
 }
