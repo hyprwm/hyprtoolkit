@@ -17,6 +17,7 @@
 
 #include "../Element.hpp"
 #include "../../helpers/UTF8.hpp"
+#include "../../resource/AsyncCallback.hpp"
 #include "../../system/DesktopMethods.hpp"
 #include "Macros.hpp"
 
@@ -482,18 +483,11 @@ void STextImpl::renderTex() {
         g_asyncResourceGatherer->await(resourceGeneric);
         postTexLoad();
     } else {
-        resource->m_events.finished.listenStatic([this, self = self->impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
+        onResourceFinished(resourceGeneric, [this, self = self->impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
             if (self.expired() || !lifetime)
                 return;
-            if (!g_backend)
-                return;
 
-            g_backend->addIdle([this, self = self, lifetime] {
-                if (self.expired() || !lifetime)
-                    return;
-
-                postTexLoad();
-            });
+            postTexLoad();
         });
 
         g_asyncResourceGatherer->enqueue(resourceGeneric);
