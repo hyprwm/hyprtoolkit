@@ -1,5 +1,6 @@
 #include "Textbox.hpp"
 
+#include <hyprtoolkit/core/Markup.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <tuple>
@@ -16,22 +17,6 @@
 #include "../../helpers/UTF8.hpp"
 
 using namespace Hyprtoolkit;
-
-static std::string escapeMarkup(const std::string_view& text) {
-    std::string escaped;
-    escaped.reserve(text.size());
-
-    for (const auto& c : text) {
-        switch (c) {
-            case '&': escaped += "&amp;"; break;
-            case '<': escaped += "&lt;"; break;
-            case '>': escaped += "&gt;"; break;
-            default: escaped += c; break;
-        }
-    }
-
-    return escaped;
-}
 
 SP<CTextboxElement> CTextboxElement::create(const STextboxData& data) {
     auto p          = SP<CTextboxElement>(new CTextboxElement(data));
@@ -543,10 +528,10 @@ void STextboxImpl::updateLabel(bool textEdited) {
     const auto DISPLAYED = data.password ? std::string(UTF8::length(data.text), '*') : data.text;
     const auto CURSOR    = std::min(srcToDisplay(inputState.cursor), DISPLAYED.length());
 
-    auto       fullLabel = escapeMarkup(DISPLAYED.substr(0, CURSOR));
+    auto       fullLabel = Markup::escape(DISPLAYED.substr(0, CURSOR));
     if (!inputState.imText.empty())
-        fullLabel += "<u>" + escapeMarkup(inputState.imText) + "</u>";
-    fullLabel += escapeMarkup(DISPLAYED.substr(CURSOR));
+        fullLabel += "<u>" + Markup::escape(inputState.imText) + "</u>";
+    fullLabel += Markup::escape(DISPLAYED.substr(CURSOR));
 
     text->rebuild()->text(std::move(fullLabel))->commence();
 
