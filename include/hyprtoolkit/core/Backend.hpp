@@ -106,6 +106,13 @@ namespace Hyprtoolkit {
                 Get notified when a new output was added.
             */
             Hyprutils::Signal::CSignalT<Hyprutils::Memory::CSharedPointer<IOutput>> outputAdded;
+
+            /*
+                The palette changed, e.g. because the user edited the config. Colors update on their own,
+                this is for everything else. Call getPalette() again, the old one is stale.
+                Never emitted by embedded backends.
+            */
+            Hyprutils::Signal::CSignalT<> paletteChanged;
         } m_events;
 
       protected:
