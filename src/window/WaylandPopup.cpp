@@ -79,7 +79,7 @@ void CWaylandPopup::open() {
 
         if (!m_wlPopupState.grabbed) {
             m_wlPopupState.grabbed = true;
-            m_wlPopupState.xdgPopup->sendGrab(g_waylandPlatform->m_waylandState.seat->resource(), g_waylandPlatform->m_lastEnterSerial);
+            m_wlPopupState.xdgPopup->sendGrab(g_waylandPlatform->m_waylandState.seat->resource(), g_waylandPlatform->inputSerial());
         }
 
         if (m_waylandState.logicalSize == Vector2D{w, h})
