@@ -562,6 +562,8 @@ void CTextboxElement::imCommitNewText(const std::string& s) {
 }
 
 void CTextboxElement::imApplyText() {
+    m_impl->removeSelectedText();
+
     m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, m_impl->inputState.imText);
     m_impl->inputState.cursor += m_impl->inputState.imText.length();
     m_impl->inputState.imText.clear();
