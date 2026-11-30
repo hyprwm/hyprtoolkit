@@ -1,4 +1,4 @@
-#include "DesktopMethods.hpp"
+#include <hyprtoolkit/system/DesktopMethods.hpp>
 
 #include <hyprutils/os/Process.hpp>
 

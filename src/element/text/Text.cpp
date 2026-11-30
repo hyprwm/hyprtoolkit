@@ -4,6 +4,7 @@
 #include <glib-object.h>
 #include <hyprtoolkit/core/Markup.hpp>
 #include <hyprtoolkit/palette/Palette.hpp>
+#include <hyprtoolkit/system/DesktopMethods.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <pango/pango.h>
 
@@ -19,7 +20,6 @@
 #include "../Element.hpp"
 #include "../../helpers/UTF8.hpp"
 #include "../../resource/AsyncCallback.hpp"
-#include "../../system/DesktopMethods.hpp"
 #include "Macros.hpp"
 
 using namespace Hyprtoolkit;
