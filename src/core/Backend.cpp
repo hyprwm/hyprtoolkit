@@ -44,7 +44,8 @@ class CWaylandClipboard final : public IClipboard {
 class CWaylandTextInput final : public ITextInput {
   public:
     void activate(EmbeddedSurfaceID surface, const Hyprutils::Math::CBox& cursorBox, const std::string& surroundingText, size_t cursor) override {
-        if (!g_waylandPlatform->m_waylandState.textInput)
+        // the focused element activates again once we're entered
+        if (!g_waylandPlatform->m_waylandState.textInput || !g_waylandPlatform->m_waylandState.imState.entered)
             return;
 
         if (!g_waylandPlatform->m_waylandState.imState.enabled) {
