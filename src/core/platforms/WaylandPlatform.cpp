@@ -274,22 +274,31 @@ void CWaylandPlatform::initIM() {
     m_waylandState.textInput->setCommitString([this](CCZwpTextInputV3* r, const char* s) { m_waylandState.imState.commitString = s ? s : ""; });
 
     m_waylandState.textInput->setDone([this](CCZwpTextInputV3* r, uint32_t serial) {
-        if (!m_currentWindow || !m_currentWindow->m_keyboardFocus)
+        auto& im = m_waylandState.imState;
+
+        // this is only valid for one done, anything still relevant is sent again
+        const auto COMMIT  = std::exchange(im.commitString, "");
+        const auto PREEDIT = std::exchange(im.preeditString, "");
+        im.preeditBegin    = 0;
+        im.preeditEnd      = 0;
+        im.deleteBefore    = 0;
+        im.deleteAfter     = 0;
+
+        // hold a ref: handlers can drop the last one
+        const auto ELEMENT = m_currentWindow ? m_currentWindow->m_keyboardFocus.lock() : nullptr;
+        if (!ELEMENT)
             return;
 
         // FIXME: this is incomplete. Very incomplete, but works for CJK IMEs just fine.
 
-        const auto NEW_STR = m_waylandState.imState.commitString;
-
-        if (NEW_STR.empty()) {
-            m_currentWindow->m_keyboardFocus->imCommitNewText(m_waylandState.imState.preeditString);
-            return;
+        if (!COMMIT.empty()) {
+            ELEMENT->imCommitNewText(COMMIT);
+            ELEMENT->imApplyText();
         }
 
-        m_waylandState.imState = {};
-
-        m_currentWindow->m_keyboardFocus->imCommitNewText(NEW_STR);
-        m_currentWindow->m_keyboardFocus->imApplyText();
+        // applying text already clears the previous preedit
+        if (COMMIT.empty() || !PREEDIT.empty())
+            ELEMENT->imCommitNewText(PREEDIT);
     });
 }
 
