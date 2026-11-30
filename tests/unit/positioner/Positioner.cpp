@@ -6,6 +6,9 @@
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/RowLayout.hpp>
 #include <hyprtoolkit/element/ColumnLayout.hpp>
+#include <hyprtoolkit/element/Text.hpp>
+
+#include <cmath>
 
 #include "../tricks/Tricks.hpp"
 
@@ -49,6 +52,33 @@ TEST(Positioner, main) {
     EXPECT_EQ(columnLayoutLeft->impl->position, CBox(4, 4, 100, 992));
     EXPECT_EQ(columnLayoutRight->impl->position, CBox(114, 4, 200, 610));
     EXPECT_EQ(childRight2->impl->position, CBox(114, 314, 200, 300));
+}
+
+TEST(Positioner, measure) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text   = CTextBuilder::begin()->text("Hello World Foo Bar Baz")->noEllipsize(true)->commence();
+    const auto box    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 20}})->commence();
+    const auto inner  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    const auto column = CColumnLayoutBuilder::begin()->gap(5)->commence();
+    column->setMargin(3);
+    inner->addChild(text);
+    column->addChild(inner);
+    column->addChild(box);
+
+    const auto TEXT = text->measure();
+    EXPECT_GT(TEXT.x, 0);
+    EXPECT_GT(TEXT.y, 0);
+    EXPECT_EQ(column->measure(), TEXT + Vector2D(6, 20 + 5 + 6));
+
+    // wraps
+    const auto NARROW = column->measure({std::floor(TEXT.x / 2), 0.0});
+    EXPECT_LE(NARROW.x, std::floor(TEXT.x / 2));
+    EXPECT_GT(NARROW.y, column->measure().y);
+
+    // nothing was laid out for it
+    EXPECT_FALSE(column->impl->positionerData);
+    EXPECT_EQ(text->impl->position, CBox{});
 }
 
 TEST(Positioner, align) {

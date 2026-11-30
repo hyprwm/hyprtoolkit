@@ -407,6 +407,13 @@ CBox IElement::opaqueBox() {
     return {};
 }
 
+Vector2D IElement::measure(const Vector2D& maxSize) {
+    if (const auto PREFERRED = preferredSize(maxSize, false); PREFERRED)
+        return *PREFERRED;
+
+    return minimumSize(maxSize).value_or(Vector2D{});
+}
+
 void IElement::forceReposition() {
     g_positioner->repositionNeeded(impl->self.lock(), true);
 }
