@@ -27,6 +27,10 @@ namespace Hyprtoolkit {
         // controls, including combobox dropdowns and tooltips, remain closed.
         virtual Hyprutils::Memory::CSharedPointer<IEmbeddedSurface> createSurface() = 0;
 
+        // The keyboard modifiers held right now, as a mask of Input::eKeyboardModifier.
+        // Call this whenever they change, currentModifiers() reports none otherwise.
+        virtual void setModifiers(uint32_t modMask) = 0;
+
       protected:
         IEmbeddedBackend() = default;
     };

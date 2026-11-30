@@ -155,8 +155,11 @@ std::expected<SP<ISessionLockState>, eSessionLockError> CEmbeddedBackend::aquire
 }
 
 uint32_t CEmbeddedBackend::currentModifiers() {
-    // the embedder only hands over key events, not the seat
-    return 0;
+    return m_modifiers;
+}
+
+void CEmbeddedBackend::setModifiers(uint32_t modMask) {
+    m_modifiers = modMask;
 }
 
 SP<IEmbeddedSurface> CEmbeddedBackend::createSurface() {

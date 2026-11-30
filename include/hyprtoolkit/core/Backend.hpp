@@ -97,7 +97,8 @@ namespace Hyprtoolkit {
 
         /*
             Get the keyboard modifiers held right now, as a mask of Input::eKeyboardModifier.
-            Useful for mouse input, e.g. a ctrl+click. Embedded backends always report none.
+            Useful for mouse input, e.g. a ctrl+click. Embedded backends report what the host
+            told them with setModifiers().
         */
         virtual uint32_t currentModifiers() = 0;
 
