@@ -17,6 +17,22 @@
 
 using namespace Hyprtoolkit;
 
+static std::string escapeMarkup(const std::string_view& text) {
+    std::string escaped;
+    escaped.reserve(text.size());
+
+    for (const auto& c : text) {
+        switch (c) {
+            case '&': escaped += "&amp;"; break;
+            case '<': escaped += "&lt;"; break;
+            case '>': escaped += "&gt;"; break;
+            default: escaped += c; break;
+        }
+    }
+
+    return escaped;
+}
+
 SP<CTextboxElement> CTextboxElement::create(const STextboxData& data) {
     auto p          = SP<CTextboxElement>(new CTextboxElement(data));
     p->impl->self   = p;
@@ -523,21 +539,16 @@ void STextboxImpl::updateLabel(bool textEdited) {
         bgInnerCont->addChild(text);
     }
 
-    if (!data.password) {
-        auto fullLabel = data.text;
-        if (!inputState.imText.empty())
-            fullLabel.insert(inputState.cursor, "<u>" + inputState.imText + "</u>");
+    // labels are markup, what the user types isn't
+    const auto DISPLAYED = data.password ? std::string(UTF8::length(data.text), '*') : data.text;
+    const auto CURSOR    = std::min(srcToDisplay(inputState.cursor), DISPLAYED.length());
 
-        text->rebuild()->text(std::move(fullLabel))->commence();
-    } else {
-        std::string pwdText(UTF8::length(data.text), '*');
+    auto       fullLabel = escapeMarkup(DISPLAYED.substr(0, CURSOR));
+    if (!inputState.imText.empty())
+        fullLabel += "<u>" + escapeMarkup(inputState.imText) + "</u>";
+    fullLabel += escapeMarkup(DISPLAYED.substr(CURSOR));
 
-        auto        fullLabel = inputState.imText.empty() ? //
-            pwdText :                                       //
-            pwdText.insert(srcToDisplay(inputState.cursor), "<u>" + inputState.imText + "</u>");
-
-        text->rebuild()->text(std::move(fullLabel))->commence();
-    }
+    text->rebuild()->text(std::move(fullLabel))->commence();
 
     updateCursor();
 
