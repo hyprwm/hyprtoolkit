@@ -14,6 +14,11 @@ SP<CColumnLayoutBuilder> CColumnLayoutBuilder::gap(size_t x) {
     return m_self.lock();
 }
 
+SP<CColumnLayoutBuilder> CColumnLayoutBuilder::align(eLayoutAlign x) {
+    m_data->align = x;
+    return m_self.lock();
+}
+
 SP<CColumnLayoutBuilder> CColumnLayoutBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();

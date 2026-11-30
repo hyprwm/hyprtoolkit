@@ -2,6 +2,7 @@
 
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
+#include "../types/LayoutTypes.hpp"
 
 namespace Hyprtoolkit {
     struct SRowLayoutData;
@@ -14,6 +15,8 @@ namespace Hyprtoolkit {
 
         static Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        gap(size_t gap);
+        // HT_LAYOUT_ALIGN_CENTER by default
+        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        align(eLayoutAlign);
         Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        size(CDynamicSize&&);
 
         Hyprutils::Memory::CSharedPointer<CRowLayoutElement>        commence();
