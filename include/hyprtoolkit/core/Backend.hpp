@@ -110,6 +110,12 @@ namespace Hyprtoolkit {
         */
         virtual uint32_t currentModifiers() = 0;
 
+        /*
+            Get the clipboard. Null once the backend is destroyed.
+            Reading waits for whoever copied, so not on every frame.
+        */
+        Hyprutils::Memory::CSharedPointer<IClipboard> clipboard();
+
         struct {
             /*
                 Get notified when a new output was added.

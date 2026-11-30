@@ -32,12 +32,14 @@ using namespace Hyprutils::OS;
 
 class CWaylandClipboard final : public IClipboard {
   public:
+    // the app can hold on to this past the backend
     void setText(const std::string& text) override {
-        g_waylandPlatform->setClipboard(text);
+        if (g_waylandPlatform)
+            g_waylandPlatform->setClipboard(text);
     }
 
     std::string getText() override {
-        return g_waylandPlatform->readClipboard();
+        return g_waylandPlatform ? g_waylandPlatform->readClipboard() : "";
     }
 };
 
