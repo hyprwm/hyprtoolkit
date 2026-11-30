@@ -176,6 +176,10 @@ void CComboboxElement::openDropdown() {
                                                       if (m_impl->data.onChanged)
                                                           m_impl->data.onChanged(m_impl->self.lock(), i);
 
+                                                      // onChanged can drop us
+                                                      if (!self)
+                                                          return;
+
                                                       g_backend->addIdle([this, self = m_impl->self, lifetime] {
                                                           if (!self || !lifetime)
                                                               return;
