@@ -50,9 +50,5 @@ namespace Hyprtoolkit {
         void                                                       postImageScheduleRecalc();
         std::string                                                getCacheString();
         bool                                                       scalable() const;
-
-        struct {
-            Hyprutils::Signal::CHyprSignalListener cacheEntryDone;
-        } listeners;
     };
 }
