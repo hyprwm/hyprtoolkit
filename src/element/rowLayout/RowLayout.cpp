@@ -43,7 +43,8 @@ void CRowLayoutElement::replaceData(const SRowLayoutData& data) {
 
 void CRowLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const Hyprutils::Math::Vector2D& maxSize) {
     IElement::reposition(sbox);
-    LinearLayout::reposition<true>(this, impl->position, impl->visibleChildren(), m_impl->data.gap, [this](SP<IElement> c) { return childSize(c); });
+    LinearLayout::reposition<true>(this, impl->position, impl->visibleChildren(), {.gap = m_impl->data.gap, .align = m_impl->data.align},
+                                   [this](SP<IElement> c) { return childSize(c); });
 }
 
 Hyprutils::Math::Vector2D CRowLayoutElement::childSize(Hyprutils::Memory::CSharedPointer<IElement> child) {

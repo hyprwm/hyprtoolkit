@@ -14,6 +14,11 @@ SP<CRowLayoutBuilder> CRowLayoutBuilder::gap(size_t x) {
     return m_self.lock();
 }
 
+SP<CRowLayoutBuilder> CRowLayoutBuilder::align(eLayoutAlign x) {
+    m_data->align = x;
+    return m_self.lock();
+}
+
 SP<CRowLayoutBuilder> CRowLayoutBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();

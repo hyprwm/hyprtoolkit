@@ -9,6 +9,7 @@
 #include <hyprtoolkit/element/Text.hpp>
 
 #include <cmath>
+#include <optional>
 
 #include "../tricks/Tricks.hpp"
 
@@ -79,6 +80,41 @@ TEST(Positioner, measure) {
     // nothing was laid out for it
     EXPECT_FALSE(column->impl->positionerData);
     EXPECT_EQ(text->impl->position, CBox{});
+}
+
+TEST(Positioner, layoutAlign) {
+    const auto BOX    = [] { return CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 20}})->commence(); };
+    const auto row    = CRowLayoutBuilder::begin()->commence();
+    const auto column = CColumnLayoutBuilder::begin()->commence();
+    const auto inRow = BOX(), inColumn = BOX();
+    row->addChild(inRow);
+    column->addChild(inColumn);
+
+    const auto place = [&](std::optional<eLayoutAlign> align) {
+        if (align) {
+            row->rebuild()->align(*align)->commence();
+            column->rebuild()->align(*align)->commence();
+        }
+
+        g_positioner->position(row, {5, 5, 100, 100});
+        g_positioner->position(column, {5, 5, 100, 100});
+    };
+
+    place(std::nullopt);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 45, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(50, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_START);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 5, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(5, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_END);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 85, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(95, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_STRETCH);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 5, 10, 100));
+    EXPECT_EQ(inColumn->impl->position, CBox(5, 5, 100, 20));
 }
 
 TEST(Positioner, align) {

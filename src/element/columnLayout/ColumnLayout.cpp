@@ -43,7 +43,8 @@ void CColumnLayoutElement::replaceData(const SColumnLayoutData& data) {
 
 void CColumnLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const Hyprutils::Math::Vector2D& maxSize) {
     IElement::reposition(sbox);
-    LinearLayout::reposition<false>(this, impl->position, impl->visibleChildren(), m_impl->data.gap, [this](SP<IElement> c) { return childSize(c); });
+    LinearLayout::reposition<false>(this, impl->position, impl->visibleChildren(), {.gap = m_impl->data.gap, .align = m_impl->data.align},
+                                    [this](SP<IElement> c) { return childSize(c); });
 }
 
 Hyprutils::Math::Vector2D CColumnLayoutElement::size() {
