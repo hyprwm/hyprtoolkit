@@ -47,6 +47,7 @@ namespace Hyprtoolkit {
         bool                         attempt();
 
         void                         initSeat();
+        void                         freeKeymap();
         void                         initShell();
         bool                         initDmabuf();
         void                         initIM();
