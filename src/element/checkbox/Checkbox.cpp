@@ -173,12 +173,13 @@ void CCheckboxElement::updateLabel() {
     }
 
     if (m_impl->label) {
-        m_impl->label->setText(m_impl->data.label);
+        m_impl->label->rebuild()->text(std::string{m_impl->data.label})->markup(m_impl->data.markup)->commence();
         return;
     }
 
     // clicks on the label belong to the checkbox
-    m_impl->label = CTextBuilder::begin()->text(std::string{m_impl->data.label})->color([] { return g_palette->m_colors.text; })->interactable(false)->commence();
+    m_impl->label =
+        CTextBuilder::begin()->text(std::string{m_impl->data.label})->markup(m_impl->data.markup)->color([] { return g_palette->m_colors.text; })->interactable(false)->commence();
 
     m_impl->layout = CRowLayoutBuilder::begin()->gap(LABEL_GAP)->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
     m_impl->layout->setPositionMode(HT_POSITION_ABSOLUTE);

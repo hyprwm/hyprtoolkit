@@ -37,6 +37,7 @@ void CSpinboxElement::init() {
 
     m_impl->label = CTextBuilder::begin()
                         ->text(std::string{m_impl->data.label})
+                        ->markup(m_impl->data.markup)
                         ->color([] { return g_palette->m_colors.text; })
                         ->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})
                         ->commence();
@@ -66,7 +67,7 @@ void CSpinboxElement::reposition(const Hyprutils::Math::CBox& box, const Hypruti
 void CSpinboxElement::replaceData(const SSpinboxData& data) {
     m_impl->data = data;
 
-    m_impl->label->rebuild()->text(std::string{data.label})->commence();
+    m_impl->label->rebuild()->text(std::string{data.label})->markup(data.markup)->commence();
     m_impl->layout->rebuild()->size({data.fill ? CDynamicSize::HT_SIZE_PERCENT : CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
     setCurrent(data.currentItem);
 

@@ -21,11 +21,13 @@ namespace Hyprtoolkit {
 
         static Hyprutils::Memory::CSharedPointer<CComboboxBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CComboboxBuilder>        items(std::vector<std::string>&&);
-        Hyprutils::Memory::CSharedPointer<CComboboxBuilder>        currentItem(size_t);
-        Hyprutils::Memory::CSharedPointer<CComboboxBuilder>        onChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CComboboxElement>, size_t)>&&);
-        Hyprutils::Memory::CSharedPointer<CComboboxBuilder>        size(CDynamicSize&&);
+        // whether the items are markup, on by default
+        Hyprutils::Memory::CSharedPointer<CComboboxBuilder> markup(bool);
+        Hyprutils::Memory::CSharedPointer<CComboboxBuilder> currentItem(size_t);
+        Hyprutils::Memory::CSharedPointer<CComboboxBuilder> onChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CComboboxElement>, size_t)>&&);
+        Hyprutils::Memory::CSharedPointer<CComboboxBuilder> size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CComboboxElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CComboboxElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CComboboxBuilder> m_self;

@@ -19,6 +19,11 @@ SP<CSpinboxBuilder> CSpinboxBuilder::items(std::vector<std::string>&& x) {
     return m_self.lock();
 }
 
+SP<CSpinboxBuilder> CSpinboxBuilder::markup(bool x) {
+    m_data->markup = x;
+    return m_self.lock();
+}
+
 SP<CSpinboxBuilder> CSpinboxBuilder::currentItem(size_t x) {
     m_data->currentItem = x;
     return m_self.lock();

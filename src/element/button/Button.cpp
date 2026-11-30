@@ -48,6 +48,7 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
 
     m_impl->label = CTextBuilder::begin()
                         ->text(std::string{data.label})
+                        ->markup(data.markup)
                         ->fontSize(CFontSize{data.fontSize})
                         ->fontFamily(std::string{data.fontFamily})
                         ->color([impl = m_impl.get()] {
@@ -154,6 +155,7 @@ void CButtonElement::replaceData(const SButtonData& data) {
 
     m_impl->label->rebuild()
         ->text(std::string{data.label})
+        ->markup(data.markup)
         ->fontSize(CFontSize{data.fontSize})
         ->fontFamily(std::string{data.fontFamily})
         ->color([impl = m_impl.get()] {

@@ -40,6 +40,7 @@ namespace Hyprtoolkit {
 
     struct SCheckboxData {
         std::string                                                                    label;
+        bool                                                                           markup  = true;
         bool                                                                           toggled = false;
         eCheckboxStyle                                                                 style   = HT_CHECKBOX_STYLE_CHECKMARK;
         std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)> onToggled;

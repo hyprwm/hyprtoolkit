@@ -14,6 +14,11 @@ SP<CButtonBuilder> CButtonBuilder::label(std::string&& s) {
     return m_self.lock();
 }
 
+SP<CButtonBuilder> CButtonBuilder::markup(bool x) {
+    m_data->markup = x;
+    return m_self.lock();
+}
+
 SP<CButtonBuilder> CButtonBuilder::noBorder(bool x) {
     m_data->noBorder = x;
     return m_self.lock();
