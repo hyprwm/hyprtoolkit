@@ -68,7 +68,10 @@ void CImageElement::renderTex() {
 
     const auto CACHE_STR = m_impl->getCacheString();
 
-    const auto ASSET = Asset::assetCache()->get(CACHE_STR);
+    // embedded data has no identity, its buffer can be reused for another image
+    const bool CACHEABLE = m_impl->data.data.empty();
+
+    const auto ASSET = CACHEABLE ? Asset::assetCache()->get(CACHE_STR) : nullptr;
     if (ASSET) {
         g_logger->log(HT_LOG_DEBUG, "CImageElement: path {} was already cached, reusing entry", m_impl->data.path);
         m_impl->failed     = false;
@@ -119,7 +122,9 @@ void CImageElement::renderTex() {
             return;
     }
 
-    Asset::assetCache()->cache(REQUEST->cacheEntry);
+    if (CACHEABLE)
+        Asset::assetCache()->cache(REQUEST->cacheEntry);
+
     m_impl->requests.emplace_back(REQUEST);
 
     m_impl->waitingForTex = true;
