@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 
 #include <element/Element.hpp>
@@ -9,6 +10,26 @@
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
+
+TEST(Element, refreshColorsReachesChildren) {
+    Tests::Tricks::createBackendSupport();
+
+    bool       opaque = false;
+    const auto parent = CNullBuilder::begin()->commence();
+    const auto rect   = CRectangleBuilder::begin()->color([&opaque] { return CHyprColor{1.F, 1.F, 1.F, opaque ? 1.F : 0.5F}; })->commence();
+    rect->animateColor(SNoAnimation{});
+    parent->addChild(rect);
+
+    const SP<IElement> ELEMENT = rect;
+    g_positioner->position(ELEMENT, {0, 0, 10, 10});
+    EXPECT_TRUE(ELEMENT->opaqueBox().empty());
+
+    opaque = true;
+    EXPECT_TRUE(ELEMENT->opaqueBox().empty());
+
+    parent->refreshColors();
+    EXPECT_FALSE(ELEMENT->opaqueBox().empty());
+}
 
 TEST(Element, rectangleOpaqueBoxAvoidsTheLargestCorner) {
     Tests::Tricks::createBackendSupport();

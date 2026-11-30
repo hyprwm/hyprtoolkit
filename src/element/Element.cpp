@@ -428,6 +428,11 @@ CBox IElement::opaqueBox() {
     return {};
 }
 
+void IElement::refreshColors() {
+    impl->breadthfirst([](SP<IElement> e) { e->recheckColor(); });
+    impl->damagePresentation();
+}
+
 Vector2D IElement::measure(const Vector2D& maxSize) {
     if (const auto PREFERRED = preferredSize(maxSize, false); PREFERRED)
         return *PREFERRED;
