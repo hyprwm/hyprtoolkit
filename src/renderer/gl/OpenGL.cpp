@@ -423,7 +423,6 @@ void COpenGLRenderer::initGLResources() {
     m_borderShader.fullSizeUntransformed = glGetUniformLocation(prog, "fullSizeUntransformed");
     m_borderShader.axisAligned           = glGetUniformLocation(prog, "axisAligned");
     m_borderShader.radius                = glGetUniformLocation(prog, "radius");
-    m_borderShader.radiusOuter           = glGetUniformLocation(prog, "radiusOuter");
     m_borderShader.gradient              = glGetUniformLocation(prog, "gradient");
     m_borderShader.gradientLength        = glGetUniformLocation(prog, "gradientLength");
     m_borderShader.angle                 = glGetUniformLocation(prog, "angle");
@@ -1238,7 +1237,6 @@ void COpenGLRenderer::renderBorder(const SBorderRenderData& data) {
     glUniform2f(m_borderShader.fullSizeUntransformed, sc<float>(UNTRANSFORMED.width), sc<float>(UNTRANSFORMED.height));
     glUniform1i(m_borderShader.axisAligned, PRESENTED.rot == 0.0);
     glUniform1f(m_borderShader.radius, data.rounding * m_scale);
-    glUniform1f(m_borderShader.radiusOuter, data.rounding * m_scale);
     glUniform1f(m_borderShader.roundingPower, 2);
     glUniform1f(m_borderShader.thick, data.thick * m_scale);
 
