@@ -16,10 +16,12 @@ namespace Hyprtoolkit {
         static Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        gap(size_t gap);
         // HT_LAYOUT_ALIGN_CENTER by default
-        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        align(eLayoutAlign);
-        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder>        size(CDynamicSize&&);
+        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder> align(eLayoutAlign);
+        // HT_LAYOUT_JUSTIFY_START by default
+        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder> justify(eLayoutJustify);
+        Hyprutils::Memory::CSharedPointer<CRowLayoutBuilder> size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CRowLayoutElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CRowLayoutElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CRowLayoutBuilder> m_self;

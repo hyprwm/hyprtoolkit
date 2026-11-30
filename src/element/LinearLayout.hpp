@@ -10,6 +10,7 @@
 #include <hyprutils/math/Vector2D.hpp>
 
 #include <algorithm>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -17,8 +18,9 @@
 
 namespace Hyprtoolkit::LinearLayout {
     struct SOptions {
-        size_t       gap   = 0;
-        eLayoutAlign align = HT_LAYOUT_ALIGN_CENTER;
+        size_t         gap     = 0;
+        eLayoutAlign   align   = HT_LAYOUT_ALIGN_CENTER;
+        eLayoutJustify justify = HT_LAYOUT_JUSTIFY_START;
     };
 
     // axis-agnostic reposition for row / column layouts. Horizontal=true means
@@ -146,9 +148,30 @@ namespace Hyprtoolkit::LinearLayout {
             }
         }
 
-        // sizes resolved: place each child
-        const double CROSS  = Horizontal ? box.h : box.w;
+        // sizes resolved: see where what's left goes
+        double taken  = 0;
+        size_t placed = 0;
+        for (i = 0; i < C.size(); ++i) {
+            if (C.at(i)->impl->failedPositioning)
+                continue;
+
+            taken += sizes.at(i) + (placed > 0 ? gap : 0);
+            placed++;
+        }
+
+        const double LEFT   = std::max(0.0, MAX - taken);
         size_t       cursor = 0;
+        double       spread = 0;
+
+        switch (options.justify) {
+            case HT_LAYOUT_JUSTIFY_START: break;
+            case HT_LAYOUT_JUSTIFY_CENTER: cursor = LEFT / 2; break;
+            case HT_LAYOUT_JUSTIFY_END: cursor = LEFT; break;
+            case HT_LAYOUT_JUSTIFY_SPACE_BETWEEN: spread = placed > 1 ? LEFT / (placed - 1) : 0; break;
+        }
+
+        // and place each child
+        const double CROSS = Horizontal ? box.h : box.w;
         for (i = 0; i < C.size(); ++i) {
             const auto& child = C.at(i);
             if (child->impl->failedPositioning)
@@ -172,7 +195,7 @@ namespace Hyprtoolkit::LinearLayout {
                 g_positioner->position(child, childBox, Vector2D{box.w, childBox.h + (MAX - used)});
             }
 
-            cursor += (size_t)((Horizontal ? childBox.w : childBox.h) + gap);
+            cursor += (size_t)((Horizontal ? childBox.w : childBox.h) + gap + spread);
         }
     }
 }

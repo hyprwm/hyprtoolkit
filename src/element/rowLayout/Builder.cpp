@@ -19,6 +19,11 @@ SP<CRowLayoutBuilder> CRowLayoutBuilder::align(eLayoutAlign x) {
     return m_self.lock();
 }
 
+SP<CRowLayoutBuilder> CRowLayoutBuilder::justify(eLayoutJustify x) {
+    m_data->justify = x;
+    return m_self.lock();
+}
+
 SP<CRowLayoutBuilder> CRowLayoutBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();

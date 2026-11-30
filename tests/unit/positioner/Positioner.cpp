@@ -117,6 +117,46 @@ TEST(Positioner, layoutAlign) {
     EXPECT_EQ(inColumn->impl->position, CBox(5, 5, 100, 20));
 }
 
+TEST(Positioner, layoutJustify) {
+    const auto row = CRowLayoutBuilder::begin()->gap(5)->commence();
+
+    for (size_t i = 0; i < 3; ++i) {
+        row->addChild(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence());
+    }
+
+    const auto place = [&row](eLayoutJustify justify) {
+        row->rebuild()->justify(justify)->commence();
+        g_positioner->position(row, {0, 0, 100, 10});
+
+        std::vector<double> positions;
+        for (const auto& child : row->impl->children) {
+            positions.emplace_back(child->impl->position.x);
+        }
+        return positions;
+    };
+
+    using Positions = std::vector<double>;
+
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_START), (Positions{0, 15, 30}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_CENTER), (Positions{30, 45, 60}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_END), (Positions{60, 75, 90}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_SPACE_BETWEEN), (Positions{0, 45, 90}));
+
+    // nothing left to spread
+    row->impl->children.front()->setGrow(true);
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_END), (Positions{0, 75, 90}));
+    row->impl->children.front()->setGrow(false);
+
+    // only the first one fits, the others don't take any space
+    row->rebuild()->justify(HT_LAYOUT_JUSTIFY_END)->commence();
+    g_positioner->position(row, {0, 0, 20, 10});
+    EXPECT_EQ(row->impl->children.front()->impl->position.x, 10);
+
+    // a hidden child doesn't count
+    row->impl->children.at(1)->setVisible(false);
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_SPACE_BETWEEN).back(), 90);
+}
+
 TEST(Positioner, align) {
     auto root  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {1000, 1000}})->commence();
     auto child = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence();
