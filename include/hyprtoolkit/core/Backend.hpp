@@ -20,6 +20,7 @@ namespace Hyprtoolkit {
     class IWindow;
     class IOutput;
     class CTimer;
+    class CRepeatingTimer;
     class ISystemIconFactory;
     struct SWindowCreationData;
 
@@ -70,6 +71,12 @@ namespace Hyprtoolkit {
         virtual Hyprutils::Memory::CAtomicSharedPointer<CTimer>
         addTimer(const TimerDuration& timeout, std::function<void(Hyprutils::Memory::CAtomicSharedPointer<CTimer> self, void* data)> cb_, void* data, bool force = false) = 0;
         Hyprutils::Memory::CAtomicSharedPointer<CTimer> addTimer(const TimerDuration& timeout, std::function<void()>&& fn);
+
+        /*
+            Add a timer func that's called every interval, until the timer is cancelled.
+            Same as with addTimer, the pointer doesn't need to be kept.
+        */
+        Hyprutils::Memory::CSharedPointer<CRepeatingTimer> addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn);
 
         /*
             Add an idle func. This fn will be executed as soon as possible, but
