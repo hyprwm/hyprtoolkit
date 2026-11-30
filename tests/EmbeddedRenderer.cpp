@@ -6,6 +6,7 @@
 
 #include <hyprtoolkit/core/EmbeddedBackend.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/element/Line.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
@@ -14,6 +15,9 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
+#include <numbers>
+#include <vector>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Memory;
@@ -43,6 +47,24 @@ class CTestEventLoop final : public IEventLoop {
 
     void enterLoop() override {
         ;
+    }
+};
+
+struct SRenderedPixels {
+    int                    width = 0, height = 0;
+    std::vector<GLubyte>   data;
+
+    std::array<GLubyte, 4> at(int x, int y) const {
+        const size_t IDX = ((y * width) + x) * 4;
+        return {data.at(IDX), data.at(IDX + 1), data.at(IDX + 2), data.at(IDX + 3)};
+    }
+
+    // get a pixel on the diagonal of a corner (clockwise from top left), inset from the rounded edge. Negative inset is outside.
+    std::array<GLubyte, 4> atCorner(size_t corner, double radius, double inset) const {
+        const int  OFFSET = std::floor(radius - ((radius - inset) / std::numbers::sqrt2));
+        const bool RIGHT  = corner == 1 || corner == 2;
+        const bool BOTTOM = corner == 2 || corner == 3;
+        return at(RIGHT ? width - 1 - OFFSET : OFFSET, BOTTOM ? height - 1 - OFFSET : OFFSET);
     }
 };
 
@@ -86,6 +108,43 @@ class CEmbeddedRendererTest : public testing::Test {
         if (m_context != EGL_NO_CONTEXT)
             eglDestroyContext(m_display, m_context);
         eglTerminate(m_display);
+    }
+
+    // top row first
+    SRenderedPixels renderPixels(const Hyprutils::Math::Vector2D& logical, float scale, const std::function<void(CSharedPointer<IElement>)>& populate) {
+        IEmbeddedBackend::SCreationData creationData;
+        creationData.eventLoop = makeShared<CTestEventLoop>();
+        auto   backend         = IEmbeddedBackend::create(creationData);
+        auto   surface         = backend->createSurface();
+
+        GLuint framebuffer = 0, texture = 0;
+        glGenFramebuffers(1, &framebuffer);
+        glGenTextures(1, &texture);
+        Hyprutils::Utils::CScopeGuard cleanup{[&] {
+            glDeleteFramebuffers(1, &framebuffer);
+            glDeleteTextures(1, &texture);
+            surface.reset();
+            backend->destroy();
+        }};
+
+        const auto                    PIXELS = (logical * scale).floor();
+        SRenderedPixels               result;
+        result.width  = PIXELS.x;
+        result.height = PIXELS.y;
+        result.data.resize(sc<size_t>(result.width) * result.height * 4);
+
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, result.width, result.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+        populate(surface->rootElement());
+        surface->resize(PIXELS / scale, PIXELS, scale);
+        surface->render(0);
+
+        glReadPixels(0, 0, result.width, result.height, GL_RGBA, GL_UNSIGNED_BYTE, result.data.data());
+        EXPECT_EQ(glGetError(), GL_NO_ERROR);
+        return result;
     }
 
     EGLDisplay m_display = EGL_NO_DISPLAY;
@@ -272,5 +331,75 @@ TEST_F(CEmbeddedRendererTest, fractionalBordersSurviveReflowAndEdgeDamage) {
                 EXPECT_GT(center[3], 240);
             }
         }
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, roundsEachCornerSeparately) {
+    constexpr std::array<int, 4> RADII = {0, 8, 16, 24};
+
+    for (const float scale : {1.F, 1.25F, 1.5F, 2.F}) {
+        for (const int border : {0, 4}) {
+            const auto PIXELS = renderPixels({60, 60}, scale, [&](auto root) {
+                root->addChild(CRectangleBuilder::begin()
+                                   ->color([] { return CHyprColor{1.F, 0.F, 0.F, 1.F}; })
+                                   ->borderColor([] { return CHyprColor{0.F, 1.F, 0.F, 1.F}; })
+                                   ->borderThickness(border)
+                                   ->rounding({.topLeft = RADII[0], .topRight = RADII[1], .bottomRight = RADII[2], .bottomLeft = RADII[3]})
+                                   ->commence());
+            });
+
+            for (size_t corner = 0; corner < RADII.size(); ++corner) {
+                SCOPED_TRACE(::testing::Message() << "scale " << scale << ", border " << border << ", corner " << corner);
+                const double RADIUS  = RADII[corner] * scale;
+                const bool   ROUNDED = RADIUS > 0;
+
+                EXPECT_EQ(PIXELS.atCorner(corner, RADIUS, ROUNDED ? -2.5 : 0)[3], ROUNDED ? 0 : 255);
+
+                const auto EDGE = PIXELS.atCorner(corner, RADIUS, 2.5);
+                EXPECT_GT(EDGE[border ? 1 : 0], 240);
+                EXPECT_LT(EDGE[border ? 0 : 1], 10);
+                EXPECT_GT(EDGE[3], 240);
+
+                const auto FILL = PIXELS.atCorner(corner, RADIUS, 8 * scale);
+                EXPECT_GT(FILL[0], 240);
+                EXPECT_LT(FILL[1], 10);
+                EXPECT_GT(FILL[3], 240);
+            }
+        }
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, limitsOnlyMixedOversizedRadii) {
+    const auto RENDER = [this](const Hyprutils::Math::Vector2D& size, const SCornerRadii& radii) {
+        return renderPixels(size, 1.F, [&](auto root) { root->addChild(CRectangleBuilder::begin()->rounding(radii)->commence()); });
+    };
+
+    // limited to 10, so the top corners end right where the square bottom begins
+    const auto MIXED = RENDER({60, 20}, {.topLeft = 40, .topRight = 40});
+    EXPECT_EQ(MIXED.at(0, 0)[3], 0);
+    EXPECT_GT(MIXED.at(0, 9)[3], 200);
+    EXPECT_GT(MIXED.at(0, 10)[3], 240);
+    EXPECT_GT(MIXED.at(0, 19)[3], 240);
+
+    // a thin fill keeps the curve of a wider box
+    const auto UNIFORM = RENDER({4, 20}, {10, 10, 10, 10});
+    EXPECT_EQ(UNIFORM.at(2, 0)[3], 0);
+    EXPECT_GT(UNIFORM.at(2, 10)[3], 240);
+}
+
+TEST_F(CEmbeddedRendererTest, roundingDoesNotLeakIntoPolygons) {
+    const auto PIXELS = renderPixels({60, 60}, 1.F, [](auto root) {
+        root->addChild(CRectangleBuilder::begin()->color([] { return CHyprColor{1.F, 0.F, 0.F, 1.F}; })->rounding(20)->commence());
+        root->addChild(CLineBuilder::begin()
+                           ->color([] { return CHyprColor{0.F, 1.F, 0.F, 1.F}; })
+                           ->thick(6)
+                           ->points({{0.F, 0.5F}, {1.F, 0.5F}})
+                           ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
+                           ->commence());
+    });
+
+    for (const int x : {5, 30, 55}) {
+        SCOPED_TRACE(x);
+        EXPECT_GT(PIXELS.at(x, 30)[1], 240);
     }
 }

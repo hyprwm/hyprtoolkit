@@ -23,6 +23,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderColor(colorFn&&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderGradient(gradientFn&&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        rounding(int);
+        Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        rounding(const SCornerRadii&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderThickness(int);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        size(CDynamicSize&&);
 
