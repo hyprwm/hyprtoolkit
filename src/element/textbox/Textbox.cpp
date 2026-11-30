@@ -405,13 +405,18 @@ void CTextboxElement::init() {
         if (ev.modMask & (Input::HT_MODIFIER_CTRL | Input::HT_MODIFIER_ALT | Input::HT_MODIFIER_META))
             return;
 
-        if ((ev.utf8 == "\n" || ev.utf8 == "\r") && !m_impl->data.multiline)
+        // Enter comes in as a carriage return
+        const bool NEWLINE = ev.utf8 == "\n" || ev.utf8 == "\r";
+
+        if (NEWLINE && !m_impl->data.multiline)
             return;
+
+        const std::string INPUT = NEWLINE ? "\n" : ev.utf8;
 
         m_impl->removeSelectedText();
 
-        m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, ev.utf8);
-        m_impl->inputState.cursor += ev.utf8.length();
+        m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, INPUT);
+        m_impl->inputState.cursor += INPUT.length();
         m_impl->updateLabel(true);
     });
 
