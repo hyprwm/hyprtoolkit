@@ -97,9 +97,14 @@ void CImageElement::renderTex() {
     m_impl->cacheEntry  = REQUEST->cacheEntry;
 
     if (!m_impl->data.data.empty()) {
-        const auto SIZE   = m_impl->preferredSvgSize();
-        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.data, SIZE);
-        m_impl->lastData  = m_impl->data.data.data();
+        // the resource only keeps a span, and the worker may outlive us or our data
+        const auto DATA = makeAtomicShared<std::vector<uint8_t>>(m_impl->data.data);
+        const auto SIZE = m_impl->preferredSvgSize();
+
+        REQUEST->resource = makeAtomicShared<CImageResource>(*DATA, SIZE);
+        REQUEST->resource->m_events.finished.listenStatic([DATA] { ; });
+
+        m_impl->lastData = m_impl->data.data.data();
     } else if (!m_impl->data.icon) {
         REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path);
         REQUEST->path     = m_impl->data.path;
