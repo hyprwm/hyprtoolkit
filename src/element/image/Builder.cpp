@@ -48,7 +48,11 @@ SP<CImageBuilder> CImageBuilder::fitMode(eImageFitMode x) {
 }
 
 SP<CImageBuilder> CImageBuilder::rounding(int x) {
-    m_data->rounding = {x, x, x, x};
+    return rounding(SCornerRadii{x, x, x, x});
+}
+
+SP<CImageBuilder> CImageBuilder::rounding(const SCornerRadii& x) {
+    m_data->rounding = x;
     return m_self.lock();
 }
 
