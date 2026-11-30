@@ -882,13 +882,19 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
         const int             LEN = COMPOSED ? xkb_compose_state_get_utf8(m_waylandState.seatState.xkbComposeState, buf.data(), buf.size()) /* nullbyte */ + 1 :
                                                xkb_keysym_to_utf8(SYM, buf.data(), buf.size()) /* already includes a nullbyte */;
 
-        if (LEN > 1) {
-            e.xkbKeysym = SYM;
-            e.utf8      = std::string{buf.data(), std::min(sc<size_t>(LEN - 1), buf.size() - 1)};
-            window->keyboardKey(e);
-            m_waylandState.seatState.repeatKeyEvent = e;
-        }
+        if (LEN > 1)
+            e.utf8 = std::string{buf.data(), std::min(sc<size_t>(LEN - 1), buf.size() - 1)};
+        else if (SYM == XKB_KEY_NoSymbol)
+            return;
 
+        e.xkbKeysym = SYM;
+        window->keyboardKey(e);
+
+        // modifiers don't repeat, and don't replace the key that does
+        if (!xkb_keymap_key_repeats(m_waylandState.seatState.xkbKeymap, keycode + 8))
+            return;
+
+        m_waylandState.seatState.repeatKeyEvent = e;
         startRepeatTimer();
 
         return;
