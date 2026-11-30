@@ -9,8 +9,13 @@
 #include "../../core/AnimationManager.hpp"
 #include "../Element.hpp"
 
+#include <algorithm>
+
 using namespace Hyprtoolkit;
 using namespace Hyprgraphics;
+
+constexpr float     BOX_SIZE  = 14.F;
+constexpr float     LABEL_GAP = 8.F;
 
 static SP<IElement> createForeground(SCheckboxImpl* impl) {
     auto fgColor = [impl] {
@@ -41,6 +46,7 @@ SP<CCheckboxElement> CCheckboxElement::create(const SCheckboxData& data) {
     auto p          = SP<CCheckboxElement>(new CCheckboxElement(data));
     p->impl->self   = p;
     p->m_impl->self = p;
+    p->updateLabel();
     return p;
 }
 
@@ -55,7 +61,7 @@ CCheckboxElement::CCheckboxElement(const SCheckboxData& data) : IElement(), m_im
                              ->rounding(ROUNDING)
                              ->borderColor([] { return g_palette->m_colors.alternateBase; })
                              ->borderThickness(1)
-                             ->size(CDynamicSize{CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {14.F, 14.F}})
+                             ->size(CDynamicSize{CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {BOX_SIZE, BOX_SIZE}})
                              ->commence();
 
     m_impl->background->setPositionMode(HT_POSITION_ABSOLUTE);
@@ -143,8 +149,43 @@ void CCheckboxElement::replaceData(const SCheckboxData& data) {
     } else
         m_impl->foreground->recheckColor();
 
+    updateLabel();
+
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
+}
+
+void CCheckboxElement::updateLabel() {
+    if (m_impl->data.label.empty()) {
+        if (!m_impl->layout)
+            return;
+
+        removeChild(m_impl->layout);
+        m_impl->layout->removeChild(m_impl->background);
+        m_impl->layout.reset();
+        m_impl->label.reset();
+
+        addChild(m_impl->background);
+        return;
+    }
+
+    if (m_impl->label) {
+        m_impl->label->setText(m_impl->data.label);
+        return;
+    }
+
+    // clicks on the label belong to the checkbox
+    m_impl->label = CTextBuilder::begin()->text(std::string{m_impl->data.label})->color([] { return g_palette->m_colors.text; })->interactable(false)->commence();
+
+    m_impl->layout = CRowLayoutBuilder::begin()->gap(LABEL_GAP)->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    m_impl->layout->setPositionMode(HT_POSITION_ABSOLUTE);
+    m_impl->layout->setPositionFlag(HT_POSITION_FLAG_VCENTER, true);
+
+    removeChild(m_impl->background);
+    m_impl->layout->addChild(m_impl->background);
+    m_impl->layout->addChild(m_impl->label);
+
+    addChild(m_impl->layout);
 }
 
 bool CCheckboxElement::state() {
@@ -172,7 +213,13 @@ std::optional<Vector2D> CCheckboxElement::preferredSize(const Hyprutils::Math::V
 }
 
 std::optional<Vector2D> CCheckboxElement::minimumSize(const Hyprutils::Math::Vector2D& parent) {
-    return impl->getPreferredSizeGeneric(m_impl->data.size, parent, false);
+    auto min = impl->getPreferredSizeGeneric(m_impl->data.size, parent, false);
+
+    // the label can be ellipsized, the box can't
+    if (m_impl->label && m_impl->data.size.calculate(parent, false).x == -1)
+        min.x = std::min(min.x, sc<double>(BOX_SIZE + LABEL_GAP + (impl->margin * 2)));
+
+    return min;
 }
 
 std::optional<Vector2D> CCheckboxElement::maximumSize(const Hyprutils::Math::Vector2D& parent) {

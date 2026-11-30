@@ -191,9 +191,9 @@ int main(int argc, char** argv, char** envp) {
     auto checkbox  = stretchLayout("checkbox 1", CCheckboxBuilder::begin()->commence());
     auto checkbox2 = stretchLayout("checkbox 2", CCheckboxBuilder::begin()->commence());
 
-    auto radio1 = CCheckboxBuilder::begin()->style(HT_CHECKBOX_STYLE_RADIO)->toggled(true)->commence();
-    auto radio2 = CCheckboxBuilder::begin()->style(HT_CHECKBOX_STYLE_RADIO)->commence();
-    auto radio3 = CCheckboxBuilder::begin()->style(HT_CHECKBOX_STYLE_RADIO)->commence();
+    auto radio1 = CCheckboxBuilder::begin()->label("first")->style(HT_CHECKBOX_STYLE_RADIO)->toggled(true)->commence();
+    auto radio2 = CCheckboxBuilder::begin()->label("second")->style(HT_CHECKBOX_STYLE_RADIO)->commence();
+    auto radio3 = CCheckboxBuilder::begin()->label("third")->style(HT_CHECKBOX_STYLE_RADIO)->commence();
 
     auto radioGroup = CRadioGroup::create();
     radioGroup->add(radio1);
@@ -202,11 +202,8 @@ int main(int argc, char** argv, char** envp) {
 
     auto radioRow = CRowLayoutBuilder::begin()->gap(8)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
     radioRow->addChild(radio1);
-    radioRow->addChild(CTextBuilder::begin()->text("first")->color([] { return backend->getPalette()->m_colors.text; })->commence());
     radioRow->addChild(radio2);
-    radioRow->addChild(CTextBuilder::begin()->text("second")->color([] { return backend->getPalette()->m_colors.text; })->commence());
     radioRow->addChild(radio3);
-    radioRow->addChild(CTextBuilder::begin()->text("third")->color([] { return backend->getPalette()->m_colors.text; })->commence());
 
     auto spinbox = CSpinboxBuilder::begin()
                        ->label("Spinbox")
