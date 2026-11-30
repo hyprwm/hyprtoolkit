@@ -175,6 +175,21 @@ TEST(Element, textboxTextIsNotMarkup) {
     EXPECT_EQ(textbox->currentText(), "a<u>& <b>x</b> &lt;");
 }
 
+TEST(Element, textboxIMTextReplacesSelection) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("hello")->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_a, .modMask = Input::HT_MODIFIER_CTRL});
+
+    SP<IElement>{textbox}->imCommitNewText("日本");
+    EXPECT_EQ(textbox->currentText(), "hello");
+
+    SP<IElement>{textbox}->imApplyText();
+    EXPECT_EQ(textbox->currentText(), "日本");
+    EXPECT_EQ(textbox->cursorPos(), 6);
+    EXPECT_EQ(textbox->selection(), (std::tuple<ssize_t, ssize_t>{-1, -1}));
+}
+
 TEST(Element, textBoxNewLines) {
     Tests::Tricks::createBackendSupport();
 
