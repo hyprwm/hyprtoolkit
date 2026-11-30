@@ -61,6 +61,7 @@ class CWaylandTextInput final : public ITextInput {
             return;
 
         g_waylandPlatform->m_waylandState.textInput->sendDisable();
+        g_waylandPlatform->m_waylandState.textInput->sendCommit();
         g_waylandPlatform->m_waylandState.imState.enabled = false;
     }
 };
