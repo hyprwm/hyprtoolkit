@@ -152,6 +152,19 @@ bool CSliderElement::sliding() {
     return m_impl->dragging;
 }
 
+float CSliderElement::value() {
+    return m_impl->data.current;
+}
+
+void CSliderElement::setValue(float value) {
+    if (value == m_impl->data.current)
+        return;
+
+    m_impl->data.current = value;
+    m_impl->normalizeValue();
+    m_impl->refreshValue();
+}
+
 void CSliderElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize) {
     IElement::reposition(box);
 

@@ -117,6 +117,23 @@ TEST(Element, sliderReportsRangeValue) {
     EXPECT_NEAR(foreground->impl->position.w / background->impl->position.w, 0.25, 0.001);
 }
 
+TEST(Element, sliderSetValueDoesNotNotify) {
+    Tests::Tricks::createBackendSupport();
+
+    int        changes                  = 0;
+    const auto slider                   = CSliderBuilder::begin()->min(0)->max(10)->val(0)->onChanged([&changes](SP<CSliderElement>, float) { ++changes; })->commence();
+    const auto [background, foreground] = sliderTrack(slider);
+
+    slider->setValue(5);
+    EXPECT_FLOAT_EQ(slider->value(), 5.F);
+    EXPECT_FLOAT_EQ(foreground->preferredSize({100, 10})->x, 50.F);
+
+    slider->setValue(100);
+    EXPECT_FLOAT_EQ(slider->value(), 10.F);
+
+    EXPECT_EQ(changes, 0);
+}
+
 TEST(Element, sliderDegenerateRangeIsFinite) {
     Tests::Tricks::createBackendSupport();
 
