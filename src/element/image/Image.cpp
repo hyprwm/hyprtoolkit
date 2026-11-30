@@ -60,8 +60,7 @@ void CImageElement::paint() {
 
 void CImageElement::renderTex() {
     const uint64_t GENERATION = ++m_impl->requestGeneration;
-    m_impl->listeners.cacheEntryDone.reset();
-    m_impl->failed = false;
+    m_impl->failed            = false;
     if (m_impl->cacheEntry && m_impl->cacheEntry->tex())
         m_impl->oldCacheEntry = m_impl->cacheEntry;
     m_impl->cacheEntry.reset();
@@ -76,20 +75,7 @@ void CImageElement::renderTex() {
         g_logger->log(HT_LOG_DEBUG, "CImageElement: path {} was already cached, reusing entry", m_impl->data.path);
         m_impl->failed     = false;
         m_impl->cacheEntry = ASSET;
-        if (ASSET->status() == Asset::CACHE_ENTRY_DONE)
-            m_impl->postImageScheduleRecalc();
-        else {
-            m_impl->waitingForTex            = true;
-            m_impl->listeners.cacheEntryDone = ASSET->m_events.done.listen([this, self = impl->self, generation = GENERATION, entry = WP<Asset::CAssetCacheEntry>{ASSET}] {
-                if (!self || generation != m_impl->requestGeneration)
-                    return;
-
-                const auto ENTRY = entry.lock();
-                m_impl->failed   = !ENTRY || ENTRY->status() == Asset::CACHE_ENTRY_FAILED;
-                m_impl->postImageScheduleRecalc();
-                m_impl->listeners.cacheEntryDone.reset();
-            });
-        }
+        m_impl->postImageScheduleRecalc();
         return;
     }
 

@@ -3,6 +3,9 @@
 #include <element/image/Image.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
 #include <hyprtoolkit/system/Icons.hpp>
+#include <resource/assetCache/AssetCache.hpp>
+
+#include "core/BackendContext.hpp"
 
 using namespace Hyprtoolkit;
 
@@ -61,6 +64,25 @@ TEST(Element, imageCacheEntryReportsFailure) {
 
     EXPECT_EQ(entry->status(), Asset::CACHE_ENTRY_FAILED);
     EXPECT_EQ(done, 1);
+}
+
+TEST(Element, assetCacheOnlyReturnsFinishedEntries) {
+    g_backendServices = makeUnique<SBackendServices>(makeDefaultBackendServices());
+
+    // whoever is loading this can die before it's done, so nobody else may wait on it
+    const auto pending = makeShared<Asset::CAssetCacheEntry>("shared-image");
+    Asset::assetCache()->cache(pending);
+    EXPECT_EQ(Asset::assetCache()->get("shared-image"), nullptr);
+
+    // and it must not hide one that did finish
+    const auto finished = makeShared<Asset::CAssetCacheEntry>("shared-image", nullptr);
+    Asset::assetCache()->cache(finished);
+    EXPECT_EQ(Asset::assetCache()->get("shared-image"), finished);
+
+    finished->fail();
+    EXPECT_EQ(Asset::assetCache()->get("shared-image"), nullptr);
+
+    g_backendServices.reset();
 }
 
 TEST(Element, imageRecognizesScalablePaths) {
