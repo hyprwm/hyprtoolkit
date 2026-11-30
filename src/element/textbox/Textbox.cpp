@@ -592,7 +592,7 @@ void STextboxImpl::updateCursor() {
         cursor->setAbsolutePosition({XPOS, 0.F});
     }
 
-    if (self->impl->window)
+    if (self->focused())
         self->impl->window->setIMTo(self->impl->position.copy().translate({std::clamp(XPOS, 0.F, sc<float>(self->impl->position.w)), 0.F}), data.text, inputState.cursor);
 
     g_positioner->repositionNeeded(cursor);
