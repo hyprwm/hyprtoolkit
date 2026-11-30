@@ -162,7 +162,8 @@ bool CWaylandPlatform::attempt() {
 CWaylandPlatform::~CWaylandPlatform() {
     m_outputs.clear();
 
-    if (m_drmState.fd >= 0)
+    // the allocator closes it, if there is one
+    if (m_drmState.fd >= 0 && !m_allocator)
         close(m_drmState.fd);
 
     freeKeymap();
