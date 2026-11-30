@@ -17,6 +17,9 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder>        scrollY(bool);
         Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder>        blockUserScroll(bool);
         Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder>        showScrollbar(bool);
+        // the scroll changed, whether the user, setScroll() or a layout did it
+        Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder>
+        onScrolled(std::function<void(Hyprutils::Memory::CSharedPointer<CScrollAreaElement>, const Hyprutils::Math::Vector2D&)>&&);
         Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder>        size(CDynamicSize&&);
 
         Hyprutils::Memory::CSharedPointer<CScrollAreaElement>        commence();

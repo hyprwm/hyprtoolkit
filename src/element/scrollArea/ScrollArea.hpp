@@ -14,6 +14,7 @@ namespace Hyprtoolkit {
         bool                      blockUserScroll = false;
         bool                      showScrollbar   = false;
         Hyprutils::Math::Vector2D currentScroll;
+        std::function<void(Hyprutils::Memory::CSharedPointer<CScrollAreaElement>, const Hyprutils::Math::Vector2D&)> onScrolled;
     };
 
     // one draggable scrollbar (track + thumb) living in the element tree, so it can take input
@@ -58,6 +59,10 @@ namespace Hyprtoolkit {
         std::optional<Hyprutils::Math::CBox> revealBox;
 
         void                                 clampMaxScroll();
+
+        // tells the user if the scroll is different from what they last heard
+        void                      notifyScroll();
+        Hyprutils::Math::Vector2D notifiedScroll;
 
         // scrolls to what's there to reveal
         void applyReveal();

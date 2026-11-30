@@ -93,6 +93,8 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
 
         if (impl->window)
             impl->window->scheduleReposition(impl->self);
+
+        m_impl->notifyScroll();
     });
 }
 
@@ -303,18 +305,24 @@ void CScrollAreaElement::reposition(const Hyprutils::Math::CBox& sbox, const Vec
     m_impl->layoutContent();
     m_impl->applyReveal();
 
-    if (!m_impl->data.showScrollbar)
-        return;
+    if (m_impl->data.showScrollbar) {
+        // a bar that just appeared or went away changes the gutter, so the content makes room for it
+        const auto VIEWPORT = m_impl->viewport();
+        layoutScrollbars();
 
-    // a bar that just appeared or went away changes the gutter, so the content makes room for it
-    const auto VIEWPORT = m_impl->viewport();
-    layoutScrollbars();
+        if (m_impl->viewport() != VIEWPORT) {
+            m_impl->layoutContent();
+            layoutScrollbars();
+        }
+    }
 
-    if (m_impl->viewport() == VIEWPORT)
-        return;
-
-    m_impl->layoutContent();
-    layoutScrollbars();
+    // not from inside of the layout, the callback can change what's being laid out
+    if (m_impl->data.onScrolled && m_impl->data.currentScroll != m_impl->notifiedScroll && g_backend) {
+        g_backend->addIdle([self = m_impl->self] {
+            if (self)
+                self->m_impl->notifyScroll();
+        });
+    }
 }
 
 Vector2D CScrollAreaElement::size() {
@@ -336,6 +344,8 @@ void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
 
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
+
+    m_impl->notifyScroll();
 }
 
 void CScrollAreaElement::ensureVisible(SP<IElement> element) {
@@ -438,6 +448,21 @@ void SScrollAreaImpl::applyReveal() {
 
     if (data.currentScroll != BEFORE)
         layoutContent();
+}
+
+void SScrollAreaImpl::notifyScroll() {
+    if (data.currentScroll == notifiedScroll)
+        return;
+
+    notifiedScroll = data.currentScroll;
+
+    if (!data.onScrolled)
+        return;
+
+    // copies, the callback can rebuild us or scroll further
+    const auto ONSCROLLED = data.onScrolled;
+    const auto SCROLL     = data.currentScroll;
+    ONSCROLLED(self.lock(), SCROLL);
 }
 
 Vector2D SScrollAreaImpl::maxScroll() {

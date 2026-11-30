@@ -125,6 +125,33 @@ TEST(Element, scrollAreaEnsuresVisibility) {
     EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 0.F);
 }
 
+TEST(Element, scrollAreaReportsScrolling) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox          area = {{}, {200, 100}};
+
+    std::vector<double> scrolls;
+    auto                root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto                scroll  = CScrollAreaBuilder::begin()
+                                      ->scrollY(true)
+                                      ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})
+                                      ->onScrolled([&scrolls](SP<CScrollAreaElement>, const Vector2D& pos) { scrolls.emplace_back(pos.y); })
+                                      ->commence();
+    auto                content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+    g_positioner->position(root, area);
+    EXPECT_TRUE(scrolls.empty());
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F});
+    scroll->setScroll({0, 1000});
+    scroll->setScroll({0, 2000}); // already at the end
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F});
+
+    EXPECT_EQ(scrolls, (std::vector<double>{15, 400}));
+}
+
 TEST(Element, scrollAreaRebuild) {
     Tests::Tricks::createBackendSupport();
 
