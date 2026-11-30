@@ -6,6 +6,7 @@
 #include "../../core/BackendContext.hpp"
 #include "../../window/ToolkitWindow.hpp"
 #include "../../system/Icons.hpp"
+#include "../../resource/AsyncCallback.hpp"
 #include "../../resource/assetCache/AssetCache.hpp"
 #include "../../renderer/RendererTexture.hpp"
 
@@ -119,20 +120,13 @@ void CImageElement::renderTex() {
 
     if (!m_impl->data.sync) {
         // attach listener before enqueueing to avoid missing the finished event
-        REQUEST->resource->m_events.finished.listenStatic(
-            [this, self = impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}, request = WP<SImageLoadRequest>{REQUEST}] {
-                if (!self || !lifetime || !request)
-                    return;
+        onResourceFinished(resourceGeneric, [this, self = impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}, request = WP<SImageLoadRequest>{REQUEST}] {
+            if (!self || !lifetime)
+                return;
 
-                g_backend->addIdle([this, self = self, lifetime, request] {
-                    if (!self || !lifetime)
-                        return;
-
-                    const auto REQUEST = request.lock();
-                    if (REQUEST)
-                        m_impl->postImageLoad(REQUEST);
-                });
-            });
+            if (const auto REQUEST = request.lock())
+                m_impl->postImageLoad(REQUEST);
+        });
 
         g_asyncResourceGatherer->enqueue(resourceGeneric);
     } else {
