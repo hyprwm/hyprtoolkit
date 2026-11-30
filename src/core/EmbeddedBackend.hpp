@@ -27,6 +27,7 @@ namespace Hyprtoolkit {
         uint32_t                                                currentModifiers() override;
 
         SP<IEmbeddedSurface>                                    createSurface() override;
+        void                                                    setModifiers(uint32_t modMask) override;
 
         bool                                                    beginFrame();
         void                                                    endFrame();
@@ -37,6 +38,7 @@ namespace Hyprtoolkit {
         bool                                   m_destroyed        = false;
         bool                                   m_destroyRequested = false;
         size_t                                 m_activeFrames     = 0;
+        uint32_t                               m_modifiers        = 0;
         std::vector<WP<CEmbeddedSurface>>      m_surfaces;
         Hyprutils::Signal::CHyprSignalListener m_outputAddedListener;
 

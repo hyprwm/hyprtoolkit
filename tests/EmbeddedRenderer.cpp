@@ -341,6 +341,32 @@ TEST_F(CEmbeddedRendererTest, fractionalBordersSurviveReflowAndEdgeDamage) {
     }
 }
 
+TEST_F(CEmbeddedRendererTest, clicksCarryTheHostsModifiers) {
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop = makeShared<CTestEventLoop>();
+    auto backend           = IEmbeddedBackend::create(creationData);
+    ASSERT_TRUE(backend);
+
+    auto                  surface = backend->createSurface();
+    std::vector<uint32_t> modifiers;
+    const auto            rect = CRectangleBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    rect->setReceivesMouse(true);
+    rect->setMouseButton2([&modifiers](const Input::SMouseButtonEvent& event) { modifiers.emplace_back(event.modMask); });
+    surface->rootElement()->addChild(rect);
+    surface->resize({64, 64}, {64, 64}, 1.F);
+    surface->pointerEnter({32, 32});
+
+    surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+    backend->setModifiers(Input::HT_MODIFIER_CTRL);
+    surface->pointerButton(Input::MOUSE_BUTTON_LEFT, false);
+
+    EXPECT_EQ(modifiers, (std::vector<uint32_t>{0, Input::HT_MODIFIER_CTRL}));
+    EXPECT_EQ(backend->currentModifiers(), Input::HT_MODIFIER_CTRL);
+
+    surface.reset();
+    backend->destroy();
+}
+
 TEST_F(CEmbeddedRendererTest, hiddenElementsAreNotDrawn) {
     const auto RECT = [](const CHyprColor& color) {
         return CRectangleBuilder::begin()->color([color] { return color; })->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
