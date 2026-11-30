@@ -825,6 +825,12 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
             composeStatus = xkb_compose_state_get_status(m_waylandState.seatState.xkbComposeState);
         }
 
+        // part of a sequence, what it types comes at the end
+        if (composeStatus == XKB_COMPOSE_COMPOSING) {
+            stopRepeatTimer();
+            return;
+        }
+
         const bool COMPOSED = composeStatus == XKB_COMPOSE_COMPOSED;
 
         // a compose sequence can be a whole string, and the length returned for it isn't limited to the buffer
