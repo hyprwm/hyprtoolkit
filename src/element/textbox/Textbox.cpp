@@ -132,14 +132,14 @@ void CTextboxElement::init() {
 
     m_impl->listeners.key = impl->m_externalEvents.key.listen([this](const Input::SKeyboardKeyEvent& ev) {
         if (ev.xkbKeysym == XKB_KEY_BackSpace) {
-            if (m_impl->inputState.cursor == 0)
-                return;
-
             if (m_impl->hasSelect()) {
                 m_impl->removeSelectedText();
                 m_impl->updateLabel(true);
                 return;
             }
+
+            if (m_impl->inputState.cursor == 0)
+                return;
 
             if ((ev.modMask & Input::HT_MODIFIER_CTRL_SHIFT) == Input::HT_MODIFIER_CTRL_SHIFT)
                 m_impl->inputState.selectBegin = m_impl->moveLineBackwards();
@@ -155,14 +155,14 @@ void CTextboxElement::init() {
         }
 
         if (ev.xkbKeysym == XKB_KEY_Delete) {
-            if (m_impl->inputState.cursor == m_impl->data.text.length())
-                return;
-
             if (m_impl->hasSelect()) {
                 m_impl->removeSelectedText();
                 m_impl->updateLabel(true);
                 return;
             }
+
+            if (m_impl->inputState.cursor == m_impl->data.text.length())
+                return;
 
             m_impl->inputState.selectBegin = m_impl->inputState.cursor;
             if ((ev.modMask & Input::HT_MODIFIER_CTRL_SHIFT) == Input::HT_MODIFIER_CTRL_SHIFT)
