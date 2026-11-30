@@ -349,10 +349,9 @@ void IToolkitWindow::mouseLeave() {
 void IToolkitWindow::keyboardKey(const Input::SKeyboardKeyEvent& ev) {
     m_events.keyboardKey.emit(ev);
 
-    if (!m_keyboardFocus)
-        return;
-
-    m_keyboardFocus->impl->m_externalEvents.key.emit(ev);
+    // hold a ref: handlers can drop the last one
+    if (const auto FOCUS = m_keyboardFocus.lock(); FOCUS)
+        FOCUS->impl->m_externalEvents.key.emit(ev);
 }
 
 void IToolkitWindow::unfocusKeyboard() {

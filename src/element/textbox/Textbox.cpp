@@ -344,6 +344,17 @@ void CTextboxElement::init() {
             return;
         }
 
+        if ((ev.xkbKeysym == XKB_KEY_Return || ev.xkbKeysym == XKB_KEY_KP_Enter) && !m_impl->data.multiline) {
+            if (ev.repeat || !m_impl->data.onSubmit)
+                return;
+
+            // copies, the callback can rebuild or drop us
+            const auto ONSUBMIT = m_impl->data.onSubmit;
+            const auto TEXT     = m_impl->data.text;
+            ONSUBMIT(m_impl->self.lock(), TEXT);
+            return;
+        }
+
         if (ev.xkbKeysym == XKB_KEY_Escape) {
             if (impl->window)
                 impl->window->unfocusKeyboard();
