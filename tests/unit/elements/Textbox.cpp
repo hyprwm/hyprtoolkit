@@ -81,6 +81,24 @@ TEST(Element, textboxEditing) {
     textbox.reset();
 }
 
+TEST(Element, textboxDeletesSelectionAtTheEdges) {
+    Tests::Tricks::createBackendSupport();
+
+    // select all leaves the cursor at the end, where there's nothing after it to delete
+    auto textbox = CTextboxBuilder::begin()->defaultText("hello")->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_a, .modMask = Input::HT_MODIFIER_CTRL});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Delete});
+    EXPECT_EQ(textbox->currentText(), "");
+
+    // and a selection made backwards leaves it at the start
+    textbox = CTextboxBuilder::begin()->defaultText("hello")->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Right, .modMask = Input::HT_MODIFIER_CTRL});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Left, .modMask = Input::HT_MODIFIER_CTRL_SHIFT});
+    EXPECT_EQ(textbox->cursorPos(), 0);
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_BackSpace});
+    EXPECT_EQ(textbox->currentText(), "");
+}
+
 TEST(Element, textBoxNewLines) {
     Tests::Tricks::createBackendSupport();
 
