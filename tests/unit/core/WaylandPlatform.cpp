@@ -112,6 +112,48 @@ TEST(WaylandPlatform, composeOnlyTypesTheResult) {
     EXPECT_EQ(textbox->currentText(), LONG_RESULT);
 }
 
+TEST(WaylandPlatform, keysWithoutTextReachTheWindow) {
+    Tests::Tricks::createBackendSupport();
+
+    CWaylandPlatform platform;
+    auto&            seat = platform.m_waylandState.seatState;
+    seat.repeatRate       = 0;
+    seat.xkbContext       = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    ASSERT_NE(seat.xkbContext, nullptr);
+
+    const xkb_rule_names names = {.layout = "us"};
+    seat.xkbKeymap             = xkb_keymap_new_from_names(seat.xkbContext, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    ASSERT_NE(seat.xkbKeymap, nullptr);
+    seat.xkbState = xkb_state_new(seat.xkbKeymap);
+    ASSERT_NE(seat.xkbState, nullptr);
+
+    auto window               = makeShared<CWaylandWindow>(SWindowCreationData{});
+    auto textbox              = CTextboxBuilder::begin()->defaultText("abc")->commence();
+    window->m_keyboardFocus   = textbox;
+    platform.m_keyboardWindow = window;
+
+    std::vector<uint32_t> pressed;
+    window->m_events.keyboardKey.listenStatic([&pressed](Input::SKeyboardKeyEvent e) {
+        if (!e.down)
+            return;
+
+        EXPECT_TRUE(e.utf8.empty());
+        pressed.emplace_back(e.xkbKeysym);
+    });
+
+    const auto press = [&](const char* key) { platform.onKey(xkb_keymap_key_by_name(seat.xkbKeymap, key) - 8, true); };
+
+    press("FK05");
+    press("PGUP");
+    EXPECT_EQ(seat.repeatKeyEvent.xkbKeysym, XKB_KEY_Prior);
+
+    press("LFSH");
+    EXPECT_EQ(seat.repeatKeyEvent.xkbKeysym, XKB_KEY_Prior);
+
+    EXPECT_EQ(pressed, (std::vector<uint32_t>{XKB_KEY_F5, XKB_KEY_Prior, XKB_KEY_Shift_L}));
+    EXPECT_EQ(textbox->currentText(), "abc");
+}
+
 TEST(WaylandPlatform, keysWithoutKeymapAreIgnored) {
     Tests::Tricks::createBackendSupport();
 
