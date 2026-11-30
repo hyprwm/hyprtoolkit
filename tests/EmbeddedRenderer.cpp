@@ -6,6 +6,7 @@
 
 #include <hyprtoolkit/core/EmbeddedBackend.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/element/Image.hpp>
 #include <hyprtoolkit/element/Line.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <string_view>
 #include <vector>
 
 using namespace Hyprtoolkit;
@@ -140,7 +142,11 @@ class CEmbeddedRendererTest : public testing::Test {
 
         populate(surface->rootElement());
         surface->resize(PIXELS / scale, PIXELS, scale);
-        surface->render(0);
+
+        // sync images still take a few frames to load and get uploaded
+        for (int frame = 0; frame < 4; ++frame) {
+            surface->render(0);
+        }
 
         glReadPixels(0, 0, result.width, result.height, GL_RGBA, GL_UNSIGNED_BYTE, result.data.data());
         EXPECT_EQ(glGetError(), GL_NO_ERROR);
@@ -366,6 +372,26 @@ TEST_F(CEmbeddedRendererTest, roundsEachCornerSeparately) {
                 EXPECT_GT(FILL[3], 240);
             }
         }
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, roundsEachImageCornerSeparately) {
+    constexpr std::array<int, 4> RADII  = {0, 8, 16, 24};
+    constexpr std::string_view   SVG    = R"(<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#ff0000"/></svg>)";
+    const auto                   PIXELS = renderPixels({60, 60}, 1.F, [&](auto root) {
+        root->addChild(CImageBuilder::begin()
+                           ->data({SVG.begin(), SVG.end()})
+                           ->sync(true)
+                           ->rounding({.topLeft = RADII[0], .topRight = RADII[1], .bottomRight = RADII[2], .bottomLeft = RADII[3]})
+                           ->commence());
+    });
+
+    for (size_t corner = 0; corner < RADII.size(); ++corner) {
+        SCOPED_TRACE(corner);
+        const bool ROUNDED = RADII[corner] > 0;
+
+        EXPECT_EQ(PIXELS.atCorner(corner, RADII[corner], ROUNDED ? -2.5 : 0)[3], ROUNDED ? 0 : 255);
+        EXPECT_GT(PIXELS.atCorner(corner, RADII[corner], 2.5)[3], 240);
     }
 }
 
