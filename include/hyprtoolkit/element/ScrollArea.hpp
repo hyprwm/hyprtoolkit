@@ -43,6 +43,11 @@ namespace Hyprtoolkit {
         Hyprutils::Math::Vector2D                             getMaxScroll();
         void                                                  setScroll(const Hyprutils::Math::Vector2D&);
 
+        // scrolls just enough to show an element in here, or a box in content coordinates.
+        // done on the next layout, so they don't have to be laid out yet.
+        void ensureVisible(Hyprutils::Memory::CSharedPointer<IElement> element);
+        void ensureVisible(const Hyprutils::Math::CBox& box);
+
         // user children are routed into the inner scrolled layer
         virtual void addChild(Hyprutils::Memory::CSharedPointer<IElement> child);
         virtual void insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index);

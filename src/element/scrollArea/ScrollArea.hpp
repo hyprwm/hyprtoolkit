@@ -53,7 +53,14 @@ namespace Hyprtoolkit {
         SScrollbar             vbar;
         SScrollbar             hbar;
 
-        void                   clampMaxScroll();
+        // what to scroll to on the next layout
+        WP<IElement>                         revealElement;
+        std::optional<Hyprutils::Math::CBox> revealBox;
+
+        void                                 clampMaxScroll();
+
+        // scrolls to what's there to reveal
+        void applyReveal();
 
         // the area left for the content: shown scrollbars get a gutter of their own, so the
         // content never reaches under them, draws over them or takes their input
