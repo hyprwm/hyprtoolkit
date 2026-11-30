@@ -263,7 +263,7 @@ void CWaylandPlatform::initIM() {
     m_waylandState.textInput->setPreeditString([this](CCZwpTextInputV3* r, const char* s, int32_t begin, int32_t end) {
         m_waylandState.imState.preeditBegin  = begin;
         m_waylandState.imState.preeditEnd    = end;
-        m_waylandState.imState.preeditString = s;
+        m_waylandState.imState.preeditString = s ? s : "";
     });
 
     m_waylandState.textInput->setDeleteSurroundingText([this](CCZwpTextInputV3* r, uint32_t bef, uint32_t aft) {
@@ -271,7 +271,7 @@ void CWaylandPlatform::initIM() {
         m_waylandState.imState.deleteBefore = bef;
     });
 
-    m_waylandState.textInput->setCommitString([this](CCZwpTextInputV3* r, const char* s) { m_waylandState.imState.commitString = s; });
+    m_waylandState.textInput->setCommitString([this](CCZwpTextInputV3* r, const char* s) { m_waylandState.imState.commitString = s ? s : ""; });
 
     m_waylandState.textInput->setDone([this](CCZwpTextInputV3* r, uint32_t serial) {
         if (!m_currentWindow || !m_currentWindow->m_keyboardFocus)
