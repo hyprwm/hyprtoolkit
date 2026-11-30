@@ -285,7 +285,7 @@ void CWaylandPlatform::initIM() {
         im.deleteAfter     = 0;
 
         // hold a ref: handlers can drop the last one
-        const auto ELEMENT = m_currentWindow ? m_currentWindow->m_keyboardFocus.lock() : nullptr;
+        const auto ELEMENT = m_keyboardWindow ? m_keyboardWindow->m_keyboardFocus.lock() : nullptr;
         if (!ELEMENT)
             return;
 
