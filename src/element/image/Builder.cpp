@@ -48,7 +48,7 @@ SP<CImageBuilder> CImageBuilder::fitMode(eImageFitMode x) {
 }
 
 SP<CImageBuilder> CImageBuilder::rounding(int x) {
-    m_data->rounding = x;
+    m_data->rounding = {x, x, x, x};
     return m_self.lock();
 }
 

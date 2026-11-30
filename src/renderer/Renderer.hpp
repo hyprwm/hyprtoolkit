@@ -2,6 +2,7 @@
 
 #include <hyprtoolkit/palette/Color.hpp>
 #include <hyprtoolkit/palette/Gradient.hpp>
+#include <hyprtoolkit/types/CornerRadii.hpp>
 #include <hyprtoolkit/types/ImageTypes.hpp>
 #include <hyprutils/math/Box.hpp>
 #include <hyprgraphics/color/Color.hpp>
@@ -26,9 +27,9 @@ namespace Hyprtoolkit {
         virtual ~IRenderer() = default;
 
         struct SRectangleRenderData {
-            CBox       box;
-            CHyprColor color;
-            int        rounding = 0;
+            CBox         box;
+            CHyprColor   color;
+            SCornerRadii rounding;
         };
 
         struct STextureData {
@@ -39,8 +40,8 @@ namespace Hyprtoolkit {
         struct STextureRenderData {
             CBox                      box;
             SP<IRendererTexture>      texture;
-            float                     a        = 1.F;
-            int                       rounding = 0;
+            float                     a = 1.F;
+            SCornerRadii              rounding;
             std::optional<CHyprColor> tint;
             bool                      tintGrayscaleOnly = false;
         };
@@ -48,8 +49,8 @@ namespace Hyprtoolkit {
         struct SBorderRenderData {
             CBox               box;
             CGradientValueData gradient;
-            int                rounding = 0;
-            int                thick    = 0;
+            SCornerRadii       rounding;
+            int                thick = 0;
         };
 
         struct SPolygonRenderData {

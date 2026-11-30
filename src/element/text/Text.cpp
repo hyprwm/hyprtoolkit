@@ -169,7 +169,6 @@ void CTextElement::paint() {
         .box               = renderBox,
         .texture           = textureToUse,
         .a                 = sc<float>(m_impl->data.a * (m_impl->renderColorAtPaint ? COLOR.a : 1.F)),
-        .rounding          = 0,
         .tint              = m_impl->renderColorAtPaint ? std::optional<CHyprColor>{COLOR.stripA()} : std::nullopt,
         .tintGrayscaleOnly = m_impl->renderColorAtPaint,
     });

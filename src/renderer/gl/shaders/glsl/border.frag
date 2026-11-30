@@ -119,6 +119,9 @@ void main() {
     bool done = false;
 
     pixCoord -= topLeft + fullSize * 0.5;
+
+    float radius = cornerRadius(pixCoord);
+
     pixCoord *= vec2(lessThan(pixCoord, vec2(0.0))) * -2.0 + 1.0;
     pixCoord -= fullSize * 0.5 - radius;
 
