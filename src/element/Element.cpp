@@ -237,11 +237,17 @@ void IElement::removeChild(Hyprutils::Memory::CSharedPointer<IElement> child) {
 }
 
 void IElement::clearChildren() {
+    if (impl->children.empty())
+        return;
+
     for (auto& c : impl->children) {
         c->impl->parent.reset();
         c->impl->breadthfirst([](SP<IElement> element) { element->impl->setWindow(nullptr); });
     }
     impl->children.clear();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
 }
 
 bool IElement::acceptsMouseInput() {
