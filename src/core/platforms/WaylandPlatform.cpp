@@ -345,7 +345,7 @@ void CWaylandPlatform::initSeat() {
             });
 
             m_waylandState.keyboard->setModifiers([this](CCWlKeyboard* r, uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched, uint32_t mods_locked, uint32_t group) {
-                if (!m_waylandState.seatState.xkbContext)
+                if (!m_waylandState.seatState.xkbKeymap || !m_waylandState.seatState.xkbState)
                     return;
 
                 if (group != m_waylandState.seatState.currentLayer)
@@ -749,6 +749,10 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
     e.modMask = m_currentMods;
 
     if (state) {
+        // no keymap, or it failed to compile
+        if (!m_waylandState.seatState.xkbState)
+            return;
+
         const auto SYM = xkb_state_key_get_one_sym(m_waylandState.seatState.xkbState, keycode + 8);
 
         if (SYM == XKB_KEY_Left || SYM == XKB_KEY_Right || SYM == XKB_KEY_Up || SYM == XKB_KEY_Down || SYM == XKB_KEY_Home || SYM == XKB_KEY_End || SYM == XKB_KEY_KP_Home ||
