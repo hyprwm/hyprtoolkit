@@ -32,6 +32,25 @@ TEST(Element, text) {
     text.reset();
 }
 
+TEST(Element, textWithoutMarkupIsShownAsIs) {
+    Tests::Tricks::createBackendSupport();
+
+    const std::string TEXT  = R"(<b>bold</b> & <a href="https://hypr.land">link</a>)";
+    const auto        text  = CTextBuilder::begin()->text(std::string{TEXT})->markup(false)->commence();
+    const auto        SHOWN = [&text] { return std::string{pango_layout_get_text(text->m_impl->pangoData.layout)}; };
+
+    EXPECT_EQ(SHOWN(), TEXT);
+    EXPECT_FALSE(text->acceptsMouseInput());
+
+    text->setText("<i>other</i>");
+    EXPECT_EQ(SHOWN(), "<i>other</i>");
+
+    text->m_impl->needsTexRefresh = false;
+    text->rebuild()->markup(true)->commence();
+    EXPECT_EQ(SHOWN(), "other");
+    EXPECT_TRUE(text->m_impl->needsTexRefresh);
+}
+
 TEST(Element, synchronousTextRebuildSchedulesTextureRefresh) {
     Tests::Tricks::createBackendSupport();
 
