@@ -21,10 +21,14 @@
 #include <cstring>
 #include <sys/mman.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
+
+// the UI is blocked while waiting on whoever owns the selection
+constexpr int      CLIPBOARD_TIMEOUT_MS = 1000;
 
 static std::string fourccToName(uint32_t drmFormat) {
     auto        fmt  = drmGetFormatName(drmFormat);
@@ -642,6 +646,18 @@ std::string CWaylandPlatform::readClipboard() {
     std::string            out;
     std::array<char, 4096> buf{};
     for (;;) {
+        pollfd    pfd    = {.fd = fds[0], .events = POLLIN};
+        const int POLLED = poll(&pfd, 1, CLIPBOARD_TIMEOUT_MS);
+        if (POLLED < 0 && errno == EINTR)
+            continue;
+
+        // don't paste half of it
+        if (POLLED <= 0) {
+            g_logger->log(HT_LOG_ERROR, "wayland: clipboard source didn't respond in time");
+            out.clear();
+            break;
+        }
+
         const ssize_t N = read(fds[0], buf.data(), buf.size());
         if (N > 0)
             out.append(buf.data(), (size_t)N);
