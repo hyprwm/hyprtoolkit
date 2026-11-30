@@ -367,11 +367,7 @@ void CTextboxElement::init() {
         }
 
         if ((ev.xkbKeysym == XKB_KEY_A || ev.xkbKeysym == XKB_KEY_a) && ev.modMask & Input::HT_MODIFIER_CTRL) {
-            m_impl->inputState.selectBegin = 0;
-            m_impl->inputState.selectEnd   = m_impl->data.text.length();
-            m_impl->inputState.cursor      = m_impl->inputState.selectEnd;
-            m_impl->updateSelect();
-            m_impl->updateCursor();
+            selectAll();
             return;
         }
 
@@ -529,6 +525,27 @@ void STextboxImpl::updateEyeIcon() {
 
 std::tuple<ssize_t, ssize_t> CTextboxElement::selection() const {
     return {m_impl->inputState.selectBegin, m_impl->inputState.selectEnd};
+}
+
+void CTextboxElement::setSelection(size_t begin, size_t end) {
+    const auto BEGIN = m_impl->clampToChar(std::min(begin, end));
+    const auto END   = m_impl->clampToChar(std::max(begin, end));
+
+    m_impl->inputState.cursor = END;
+
+    if (BEGIN == END)
+        m_impl->clearSelect();
+    else {
+        m_impl->inputState.selectBegin = BEGIN;
+        m_impl->inputState.selectEnd   = END;
+        m_impl->updateSelect();
+    }
+
+    m_impl->updateCursor();
+}
+
+void CTextboxElement::selectAll() {
+    setSelection(0, m_impl->data.text.length());
 }
 
 void STextboxImpl::updateLabel(bool textEdited) {
@@ -786,6 +803,17 @@ size_t STextboxImpl::moveWordForwards() const {
     auto spaceAfterCursor = data.text.find_first_of(' ', searchStartPos);
     spaceAfterCursor      = spaceAfterCursor == std::string::npos ? data.text.length() : spaceAfterCursor;
     return spaceAfterCursor;
+}
+
+size_t STextboxImpl::clampToChar(size_t byte) const {
+    byte = std::min(byte, data.text.length());
+
+    // in the middle of one, go to where it starts
+    while (byte > 0 && byte < data.text.length() && (data.text[byte] & 0xC0) == 0x80) {
+        --byte;
+    }
+
+    return byte;
 }
 
 size_t STextboxImpl::moveCharBackwards() const {

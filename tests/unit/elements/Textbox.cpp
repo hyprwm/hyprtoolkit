@@ -132,6 +132,38 @@ TEST(Element, textboxSubmits) {
     EXPECT_EQ(textbox->currentText(), "\n");
 }
 
+TEST(Element, textboxSelectionCanBeSet) {
+    Tests::Tricks::createBackendSupport();
+
+    using Selection = std::tuple<ssize_t, ssize_t>;
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("zażółć.txt")->multiline(false)->commence();
+    const auto STEM    = std::string{"zażółć"}.length();
+
+    textbox->setSelection(0, STEM);
+    EXPECT_EQ(textbox->selection(), Selection(0, STEM));
+    EXPECT_EQ(textbox->cursorPos(), STEM);
+
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_b, .utf8 = "b"});
+    EXPECT_EQ(textbox->currentText(), "b.txt");
+
+    // backwards and out of bounds
+    textbox->setSelection(100, 1);
+    EXPECT_EQ(textbox->selection(), Selection(1, 5));
+
+    textbox->setSelection(2, 2);
+    EXPECT_EQ(textbox->selection(), Selection(-1, -1));
+    EXPECT_EQ(textbox->cursorPos(), 2);
+
+    // never in the middle of a character
+    textbox->setText("żż");
+    textbox->setSelection(1, 3);
+    EXPECT_EQ(textbox->selection(), Selection(0, 2));
+
+    textbox->selectAll();
+    EXPECT_EQ(textbox->selection(), Selection(0, 4));
+}
+
 TEST(Element, textboxDeletesSelectionAtTheEdges) {
     Tests::Tricks::createBackendSupport();
 
