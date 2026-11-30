@@ -9,6 +9,8 @@
 
 #include "Window.hpp"
 
+#include <chrono>
+
 namespace Hyprtoolkit {
 
     class CRectangleElement;
@@ -67,6 +69,8 @@ namespace Hyprtoolkit {
         // whether an element is in this window and not hidden
         bool                              reachable(const WP<IElement>& el) const;
 
+        void                              trackClick(Input::eMouseButton button);
+
         void                              initElementIfNeeded(SP<IElement>);
 
         // Damage ring is in pixel coords
@@ -75,6 +79,14 @@ namespace Hyprtoolkit {
         WP<IToolkitWindow>                 m_self;
         Hyprutils::Math::Vector2D          m_mousePos;
         bool                               m_mouseIsDown = false;
+
+        struct {
+            Input::eMouseButton                   button = Input::MOUSE_BUTTON_UNKNOWN;
+            WP<IElement>                          el;
+            Hyprutils::Math::Vector2D             pos;
+            std::chrono::steady_clock::time_point time;
+            uint32_t                              count = 0;
+        } m_lastClick;
 
         std::string                        m_currentInput       = "";
         size_t                             m_currentInputCursor = 0;

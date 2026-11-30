@@ -16,6 +16,14 @@ namespace Hyprtoolkit::Input {
         MOUSE_BUTTON_FORWARD,
     };
 
+    struct SMouseButtonEvent {
+        eMouseButton              button = MOUSE_BUTTON_UNKNOWN;
+        bool                      down   = true;
+        Hyprutils::Math::Vector2D local;
+        uint32_t                  modMask    = 0; // eKeyboardModifier
+        uint32_t                  clickCount = 1; // 2 for a double click, 3 for a triple click...
+    };
+
     enum eAxisAxis : uint8_t {
         AXIS_AXIS_HORIZONTAL,
         AXIS_AXIS_VERTICAL,
