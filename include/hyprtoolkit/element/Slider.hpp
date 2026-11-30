@@ -20,14 +20,16 @@ namespace Hyprtoolkit {
 
         static Hyprutils::Memory::CSharedPointer<CSliderBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CSliderBuilder>        onChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CSliderElement>, float)>&&);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        min(float);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        max(float);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        val(float);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        snapInt(bool);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        size(CDynamicSize&&);
-        Hyprutils::Memory::CSharedPointer<CSliderBuilder>        showLabel(bool);
+        // the user is done dragging
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> onReleased(std::function<void(Hyprutils::Memory::CSharedPointer<CSliderElement>, float)>&&);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> min(float);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> max(float);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> val(float);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> snapInt(bool);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> size(CDynamicSize&&);
+        Hyprutils::Memory::CSharedPointer<CSliderBuilder> showLabel(bool);
 
-        Hyprutils::Memory::CSharedPointer<CSliderElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CSliderElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CSliderBuilder> m_self;
