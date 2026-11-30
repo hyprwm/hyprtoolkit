@@ -623,6 +623,10 @@ void CWaylandPlatform::setClipboard(const std::string& text) {
 }
 
 std::string CWaylandPlatform::readClipboard() {
+    // we'd be reading a pipe only we can write to
+    if (m_waylandState.currentSource)
+        return m_waylandState.currentSourceText;
+
     auto& offer = m_waylandState.currentOffer;
     if (!offer)
         return {};
