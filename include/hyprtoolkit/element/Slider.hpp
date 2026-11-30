@@ -46,6 +46,9 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CSliderBuilder> rebuild();
         virtual Hyprutils::Math::Vector2D                 size();
         bool                                              sliding();
+        float                                             value();
+        // doesn't call onChanged
+        void setValue(float value);
 
       private:
         CSliderElement(const SSliderData& data);
