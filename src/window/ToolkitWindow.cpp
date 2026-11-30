@@ -383,7 +383,15 @@ void IToolkitWindow::mouseLeave() {
     updateTooltipTarget(nullptr);
 }
 
+void IToolkitWindow::setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {
+    m_keyFilter = std::move(fn);
+}
+
 void IToolkitWindow::keyboardKey(const Input::SKeyboardKeyEvent& ev) {
+    // a copy, the filter can replace itself
+    if (const auto FILTER = m_keyFilter; FILTER && FILTER(ev))
+        return;
+
     m_events.keyboardKey.emit(ev);
 
     // hold a ref: handlers can drop the last one
