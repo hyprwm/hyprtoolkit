@@ -571,6 +571,22 @@ TEST_F(CEmbeddedSurfaceTest, repositionScheduledDuringPreRenderIsKept) {
     EXPECT_FALSE(m_surface->m_needsReposition.empty());
 }
 
+TEST_F(CEmbeddedSurfaceTest, clearingChildrenSchedulesReposition) {
+    const auto parent = CEmbeddedTestElement::create();
+    parent->addChild(CEmbeddedTestElement::create());
+    m_surface->rootElement()->addChild(parent);
+
+    m_surface->m_needsReposition.clear();
+    parent->clearChildren();
+    ASSERT_EQ(m_surface->m_needsReposition.size(), 1);
+    EXPECT_EQ(m_surface->m_needsReposition.front(), SP<IElement>{parent});
+
+    // nothing left to clear
+    m_surface->m_needsReposition.clear();
+    parent->clearChildren();
+    EXPECT_TRUE(m_surface->m_needsReposition.empty());
+}
+
 TEST_F(CEmbeddedSurfaceTest, detachedElementDoesNotDropRootReposition) {
     Tests::Tricks::createBackendSupport();
     m_surface->resize({200, 100}, {200, 100}, 1.F);
