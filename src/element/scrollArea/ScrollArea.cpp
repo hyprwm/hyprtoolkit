@@ -323,6 +323,11 @@ Vector2D CScrollAreaElement::getCurrentScroll() {
     return m_impl->data.currentScroll;
 }
 
+Vector2D CScrollAreaElement::getMaxScroll() {
+    const auto MAX = m_impl->maxScroll();
+    return {m_impl->data.scrollX ? MAX.x : 0.0, m_impl->data.scrollY ? MAX.y : 0.0};
+}
+
 void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
     m_impl->data.currentScroll = x;
     m_impl->clampMaxScroll();
