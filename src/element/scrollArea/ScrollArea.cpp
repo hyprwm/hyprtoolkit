@@ -1,6 +1,7 @@
 #include "ScrollArea.hpp"
 #include <cmath>
 #include <algorithm>
+#include <utility>
 
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
@@ -300,6 +301,7 @@ void CScrollAreaElement::reposition(const Hyprutils::Math::CBox& sbox, const Vec
 
     m_impl->clampMaxScroll();
     m_impl->layoutContent();
+    m_impl->applyReveal();
 
     if (!m_impl->data.showScrollbar)
         return;
@@ -331,6 +333,22 @@ Vector2D CScrollAreaElement::getMaxScroll() {
 void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
     m_impl->data.currentScroll = x;
     m_impl->clampMaxScroll();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
+}
+
+void CScrollAreaElement::ensureVisible(SP<IElement> element) {
+    m_impl->revealElement = element;
+    m_impl->revealBox.reset();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
+}
+
+void CScrollAreaElement::ensureVisible(const CBox& box) {
+    m_impl->revealElement.reset();
+    m_impl->revealBox = box;
 
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
@@ -381,6 +399,45 @@ void SScrollAreaImpl::layoutContent() {
     clampMaxScroll();
     if (data.currentScroll != SCROLL_BEFORE_CLAMP)
         layout();
+}
+
+// the scroll closest to the current one that shows it all, or its beginning if it's too big for that
+static double scrollToShow(double scroll, double viewport, double begin, double size) {
+    if (begin < scroll || size > viewport)
+        return begin;
+
+    return std::max(scroll, begin + size - viewport);
+}
+
+void SScrollAreaImpl::applyReveal() {
+    auto       box     = std::exchange(revealBox, std::nullopt);
+    const auto ELEMENT = std::exchange(revealElement, {}).lock();
+
+    if (ELEMENT) {
+        const SP<IElement> INNER  = inner;
+        auto               parent = ELEMENT->impl->parent;
+        while (parent && parent != INNER) {
+            parent = parent->impl->parent;
+        }
+
+        if (parent)
+            box = ELEMENT->impl->position.copy().translate(-inner->impl->position.pos());
+    }
+
+    if (!box)
+        return;
+
+    const auto VIEWPORT = viewport();
+    const auto BEFORE   = data.currentScroll;
+
+    data.currentScroll = {
+        scrollToShow(BEFORE.x, VIEWPORT.x, box->x, box->w),
+        scrollToShow(BEFORE.y, VIEWPORT.y, box->y, box->h),
+    };
+    clampMaxScroll();
+
+    if (data.currentScroll != BEFORE)
+        layoutContent();
 }
 
 Vector2D SScrollAreaImpl::maxScroll() {
