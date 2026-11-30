@@ -3,6 +3,7 @@
 
 #include "../../core/InternalBackend.hpp"
 #include "../../core/BackendContext.hpp"
+#include "../../resource/AsyncCallback.hpp"
 
 using namespace Hyprtoolkit;
 
@@ -18,19 +19,16 @@ void CGLTexture::attachAsync(WP<CGLTexture> self, ASP<Hyprgraphics::IAsyncResour
         return;
     }
 
-    resource->m_events.finished.listenStatic([self, resource, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
+    onResourceFinished(resource, [self, resource, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
         // backend may have been torn down between enqueue and finish (shutdown
         // race). dropping the upload is safe: the texture is either gone too
         // (lock fails below) or about to be.
-        if (!g_backend || !lifetime)
+        const auto SELF = self.lock();
+        if (!SELF || !lifetime)
             return;
-        g_backend->addIdle([self, resource, lifetime] {
-            const auto SELF = self.lock();
-            if (!SELF || !lifetime)
-                return;
-            SELF->m_resource = resource;
-            SELF->uploadOnContext(SELF);
-        });
+
+        SELF->m_resource = resource;
+        SELF->uploadOnContext(SELF);
     });
 }
 
