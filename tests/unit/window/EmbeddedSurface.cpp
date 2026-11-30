@@ -568,6 +568,27 @@ TEST_F(CEmbeddedSurfaceTest, removedTextboxLosesFocus) {
     EXPECT_FALSE(textbox->focused());
 }
 
+TEST_F(CEmbeddedSurfaceTest, textboxReportsFocusChanges) {
+    Tests::Tricks::createBackendSupport();
+
+    std::vector<std::string> log;
+    const auto               make = [&log](const std::string& name) {
+        return CTextboxBuilder::begin()->onFocusChanged([&log, name](SP<CTextboxElement>, bool focused) { log.emplace_back(name + (focused ? " in" : " out")); })->commence();
+    };
+
+    const auto first  = make("first");
+    const auto second = make("second");
+    m_surface->rootElement()->addChild(first);
+    m_surface->rootElement()->addChild(second);
+
+    first->focus();
+    first->focus();
+    second->focus();
+    second->focus(false);
+
+    EXPECT_EQ(log, (std::vector<std::string>{"first in", "first out", "second in", "second out"}));
+}
+
 class CRecordingTextInput final : public ITextInput {
   public:
     void activate(EmbeddedSurfaceID surface, const CBox& cursorBox, const std::string& surroundingText, size_t cursor) override {
