@@ -107,6 +107,31 @@ TEST(Element, textboxIgnoresReleases) {
     EXPECT_EQ(textbox->currentText(), "hell");
 }
 
+TEST(Element, textboxSubmits) {
+    Tests::Tricks::createBackendSupport();
+
+    std::vector<std::string> submitted;
+    const auto               onSubmit = [&submitted](SP<CTextboxElement> self, const std::string& text) {
+        // replaces the callback that's running
+        self->rebuild()->placeholder("done")->commence();
+        self->setText("");
+        submitted.emplace_back(text);
+    };
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("hello")->multiline(false)->onSubmit(onSubmit)->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Return, .utf8 = "\r"});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Return, .repeat = true, .utf8 = "\r"});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_KP_Enter, .utf8 = "\r"});
+    EXPECT_EQ(submitted, (std::vector<std::string>{"hello", ""}));
+    EXPECT_EQ(textbox->currentText(), "");
+
+    // Enter is text here
+    textbox->rebuild()->multiline(true)->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Return, .utf8 = "\r"});
+    EXPECT_EQ(submitted.size(), 2);
+    EXPECT_EQ(textbox->currentText(), "\n");
+}
+
 TEST(Element, textboxDeletesSelectionAtTheEdges) {
     Tests::Tricks::createBackendSupport();
 
