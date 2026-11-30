@@ -163,12 +163,15 @@ void IWaylandWindow::submitExplicit(SP<CWaylandBuffer> buffer) {
 
     auto sync = g_renderer->exportSync(buffer->m_buffer.lock());
 
-    sync->m_releasePoint = sync->m_acquirePoint + 1;
-
-    if (!sync) {
+    if (!sync || !buffer->m_waylandState.syncTimeline) {
         g_logger->log(HT_LOG_ERROR, "wayland: failed to export sync timeline in submitExplicit");
+
+        // committing a buffer without points while this exists is a protocol error
+        m_waylandState.syncobjSurf.reset();
         return;
     }
+
+    sync->m_releasePoint = sync->m_acquirePoint + 1;
 
     TRACE(g_logger->log(HT_LOG_TRACE, "wayland: Submitting points acq: {}, rel: {} for ES", sync->m_acquirePoint, sync->m_releasePoint));
 
