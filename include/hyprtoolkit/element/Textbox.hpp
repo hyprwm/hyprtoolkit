@@ -22,6 +22,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onTextEdited(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)>&&);
         // Enter in a single-line textbox
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onSubmit(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)>&&);
+        Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onFocusChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, bool)>&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        multiline(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        password(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        eyeIcon(bool);

@@ -122,6 +122,7 @@ void CTextboxElement::init() {
         if (impl->window)
             impl->window->setIMTo(impl->position, m_impl->data.text, m_impl->inputState.cursor);
         m_impl->bg->rebuild()->borderColor([] { return g_palette->m_colors.alternateBase.brighten(0.5F); })->commence();
+        m_impl->notifyFocus(true);
     });
 
     m_impl->listeners.leave = impl->m_externalEvents.keyboardLeave.listen([this] {
@@ -129,6 +130,7 @@ void CTextboxElement::init() {
         if (impl->window)
             impl->window->resetIM();
         m_impl->bg->rebuild()->borderColor([] { return g_palette->m_colors.alternateBase; })->commence();
+        m_impl->notifyFocus(false);
     });
 
     m_impl->listeners.key = impl->m_externalEvents.key.listen([this](const Input::SKeyboardKeyEvent& ev) {
@@ -615,6 +617,15 @@ bool CTextboxElement::focused() const {
 
 void CTextboxElement::paint() {
     ;
+}
+
+void STextboxImpl::notifyFocus(bool focused) {
+    if (!data.onFocusChanged)
+        return;
+
+    // a copy, the callback can rebuild us
+    const auto ONFOCUSCHANGED = data.onFocusChanged;
+    ONFOCUSCHANGED(self.lock(), focused);
 }
 
 void STextboxImpl::clearSelect() {
