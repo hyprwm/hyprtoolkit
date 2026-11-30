@@ -542,7 +542,8 @@ void CWaylandPlatform::initSeat() {
 
             m_waylandState.pointer->setFrame([this](CCWlPointer* r) { dispatchAxisFrame(); });
 
-            m_waylandState.cursorShapeDev = makeShared<CCWpCursorShapeDeviceV1>(m_waylandState.cursorShapeMgr->sendGetPointer(m_waylandState.pointer->resource()));
+            if (m_waylandState.cursorShapeMgr)
+                m_waylandState.cursorShapeDev = makeShared<CCWpCursorShapeDeviceV1>(m_waylandState.cursorShapeMgr->sendGetPointer(m_waylandState.pointer->resource()));
 
         } else if (!HAS_POINTER && m_waylandState.pointer) {
             m_waylandState.pointer.reset();
