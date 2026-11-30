@@ -95,6 +95,10 @@ namespace Hyprtoolkit {
         void animateGeometry(const SAnimation& animation);
         void setOpacity(float opacity);
 
+        // the size the element wants to be, without laying anything out. Works outside of a window, too.
+        // an axis of maxSize that's 0 is unconstrained. Percentage sizes count as fitting the content
+        Hyprutils::Math::Vector2D measure(const Hyprutils::Math::Vector2D& maxSize = {});
+
         // forces a reposition right now, useful for pre-calculating expected sizes
         virtual void forceReposition();
 
