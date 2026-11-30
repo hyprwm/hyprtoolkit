@@ -281,7 +281,9 @@ void IWaylandWindow::mouseButton(const Input::eMouseButton button, bool state) {
         return;
     }
 
-    for (const auto& p : m_popups) {
+    // popup close() erases itself from m_popups
+    const auto popups = m_popups;
+    for (const auto& p : popups) {
         if (p)
             p->close();
     }
