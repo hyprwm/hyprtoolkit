@@ -3,7 +3,6 @@
 #include "core/BackendContext.hpp"
 #include "core/InternalBackend.hpp"
 #include "element/Element.hpp"
-#include "hyprtoolkit/core/Timer.hpp"
 #include "hyprtoolkit/element/Textbox.hpp"
 #include "hyprtoolkit/element/ScrollArea.hpp"
 #include "hyprtoolkit/element/ColumnLayout.hpp"
@@ -11,9 +10,8 @@
 #include "hyprtoolkit/element/RowLayout.hpp"
 #include "window/EmbeddedSurface.hpp"
 
+#include "../tricks/TestBackend.hpp"
 #include "../tricks/Tricks.hpp"
-
-#include <utility>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -68,72 +66,11 @@ class CEmbeddedSurfaceTest : public testing::Test {
     bool                 m_installedServices = false;
 };
 
-// hands out timers that never fire, and idles that only run when asked to
-class CTestBackend final : public IBackend {
-  public:
-    void destroy() override {
-        ;
-    }
-
-    void setLogFn(LogFn&& fn) override {
-        ;
-    }
-
-    void addFd(int fd, std::function<void()>&& callback) override {
-        ;
-    }
-
-    void removeFd(int fd) override {
-        ;
-    }
-
-    SP<ISystemIconFactory> systemIcons() override {
-        return nullptr;
-    }
-
-    ASP<CTimer> addTimer(const TimerDuration& timeout, std::function<void(ASP<CTimer> self, void* data)> cb, void* data, bool force) override {
-        return makeAtomicShared<CTimer>(timeout, std::move(cb), data, force);
-    }
-
-    void addIdle(const std::function<void()>& fn) override {
-        m_idles.emplace_back(fn);
-    }
-
-    void runIdles() {
-        for (const auto& fn : std::exchange(m_idles, {})) {
-            fn();
-        }
-    }
-
-    void enterLoop() override {
-        ;
-    }
-
-    SP<CPalette> getPalette() override {
-        return nullptr;
-    }
-
-    std::vector<SP<IOutput>> getOutputs() override {
-        return {};
-    }
-
-    std::expected<SP<ISessionLockState>, eSessionLockError> aquireSessionLock() override {
-        return std::unexpected(LOCK_ERROR_PLATFORM_UNINITIALIZED);
-    }
-
-    uint32_t currentModifiers() override {
-        return 0;
-    }
-
-  private:
-    std::vector<std::function<void()>> m_idles;
-};
-
 class CEmbeddedSurfaceBackendTest : public CEmbeddedSurfaceTest {
   protected:
     void SetUp() override {
         CEmbeddedSurfaceTest::SetUp();
-        m_backend = makeShared<CTestBackend>();
+        m_backend = makeShared<Tests::CTestBackend>();
         g_backend = m_backend;
     }
 
@@ -143,7 +80,7 @@ class CEmbeddedSurfaceBackendTest : public CEmbeddedSurfaceTest {
         m_backend.reset();
     }
 
-    SP<CTestBackend> m_backend;
+    SP<Tests::CTestBackend> m_backend;
 };
 
 // Hovers A, moves onto the adjacent B, then moves within B. Returns the enter / leave log.
