@@ -64,6 +64,27 @@ TEST(WaylandPlatform, homeEndReachTextbox) {
     }
 }
 
+TEST(WaylandPlatform, keysWithoutKeymapAreIgnored) {
+    Tests::Tricks::createBackendSupport();
+
+    CWaylandPlatform platform;
+    auto             window   = makeShared<CWaylandWindow>(SWindowCreationData{});
+    platform.m_keyboardWindow = window;
+
+    size_t presses = 0;
+    window->m_events.keyboardKey.listenStatic([&presses](Input::SKeyboardKeyEvent e) {
+        if (e.down)
+            ++presses;
+    });
+
+    platform.onKey(30, true);
+    EXPECT_EQ(platform.m_waylandState.seatState.pressedKeys, std::vector<uint32_t>({30}));
+    platform.onKey(30, false);
+    EXPECT_TRUE(platform.m_waylandState.seatState.pressedKeys.empty());
+
+    EXPECT_EQ(presses, 0);
+}
+
 TEST(WaylandPlatform, keyboardEnterReplacesPressedKeys) {
     CWaylandPlatform platform;
 
