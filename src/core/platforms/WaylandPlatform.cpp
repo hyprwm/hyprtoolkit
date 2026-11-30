@@ -18,6 +18,7 @@
 #include "../../Macros.hpp"
 
 #include <xf86drm.h>
+#include <csignal>
 #include <cstring>
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -35,6 +36,19 @@ static std::string fourccToName(uint32_t drmFormat) {
     std::string name = fmt ? fmt : "unknown";
     free(fmt);
     return name;
+}
+
+// whoever we send the clipboard to can close the pipe early. This is a handler and not SIG_IGN,
+// because that'd be inherited by everything the app launches.
+static void surviveSigpipe() {
+    struct sigaction current = {};
+    if (sigaction(SIGPIPE, nullptr, &current) != 0 || current.sa_handler != SIG_DFL)
+        return;
+
+    struct sigaction action = {};
+    action.sa_handler       = [](int) { ; };
+    action.sa_flags         = SA_RESTART;
+    sigaction(SIGPIPE, &action, nullptr);
 }
 
 bool CWaylandPlatform::attempt() {
@@ -566,6 +580,8 @@ void CWaylandPlatform::initShell() {
 void CWaylandPlatform::initClipboard() {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.seat)
         return;
+
+    surviveSigpipe();
 
     m_waylandState.dataDevice = makeShared<CCWlDataDevice>(m_waylandState.dataDeviceManager->sendGetDataDevice(m_waylandState.seat.get()));
 
