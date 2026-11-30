@@ -34,6 +34,11 @@ SP<CSliderBuilder> CSliderBuilder::onChanged(std::function<void(Hyprutils::Memor
     return m_self.lock();
 }
 
+SP<CSliderBuilder> CSliderBuilder::onReleased(std::function<void(Hyprutils::Memory::CSharedPointer<CSliderElement>, float)>&& x) {
+    m_data->onReleased = std::move(x);
+    return m_self.lock();
+}
+
 SP<CSliderBuilder> CSliderBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();
