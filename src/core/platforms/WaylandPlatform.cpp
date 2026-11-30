@@ -672,7 +672,9 @@ bool CWaylandPlatform::initDmabuf() {
 #pragma pack(pop)
         static_assert(sizeof(wlDrmFormatMarshalled) == 16);
 
-        auto formatTable = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+        const Hyprutils::OS::CFileDescriptor FD{fd};
+
+        auto                                 formatTable = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, FD.get(), 0);
         if (formatTable == MAP_FAILED) {
             g_logger->log(HT_LOG_ERROR, "zwp_linux_dmabuf_v1: Failed to mmap the format table");
             return;
