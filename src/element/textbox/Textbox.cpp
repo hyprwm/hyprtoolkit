@@ -401,6 +401,10 @@ void CTextboxElement::init() {
         if (ev.utf8.empty())
             return;
 
+        // shortcuts we don't handle, not text
+        if (ev.modMask & (Input::HT_MODIFIER_CTRL | Input::HT_MODIFIER_ALT | Input::HT_MODIFIER_META))
+            return;
+
         if ((ev.utf8 == "\n" || ev.utf8 == "\r") && !m_impl->data.multiline)
             return;
 

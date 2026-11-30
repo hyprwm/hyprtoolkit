@@ -99,6 +99,23 @@ TEST(Element, textboxDeletesSelectionAtTheEdges) {
     EXPECT_EQ(textbox->currentText(), "");
 }
 
+TEST(Element, textboxShortcutsAreNotText) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto textbox = CTextboxBuilder::begin()->commence();
+
+    for (const uint32_t mod : {Input::HT_MODIFIER_CTRL, Input::HT_MODIFIER_ALT, Input::HT_MODIFIER_META}) {
+        textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_z, .utf8 = "z", .modMask = mod});
+        EXPECT_EQ(textbox->currentText(), "");
+    }
+
+    // these do type: shift, caps lock, num lock and AltGr
+    for (const uint32_t mod : {Input::HT_MODIFIER_SHIFT, Input::HT_MODIFIER_CAPS, Input::HT_MODIFIER_MOD2, Input::HT_MODIFIER_MOD5}) {
+        textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_z, .utf8 = "z", .modMask = mod});
+    }
+    EXPECT_EQ(textbox->currentText(), "zzzz");
+}
+
 TEST(Element, textBoxNewLines) {
     Tests::Tricks::createBackendSupport();
 
