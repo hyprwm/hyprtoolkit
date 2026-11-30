@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <element/text/Text.hpp>
 #include <element/textbox/Textbox.hpp>
 #include <hyprtoolkit/core/Backend.hpp>
 #include <hyprtoolkit/element/Null.hpp>
@@ -150,6 +151,28 @@ TEST(Element, textboxDoesNotCopyPasswords) {
     EXPECT_EQ(clipboard->m_text, "hunter2");
 
     g_backendServices.reset();
+}
+
+TEST(Element, textboxTextIsNotMarkup) {
+    Tests::Tricks::createBackendSupport();
+
+    // textbox -> bg -> bgInnerCont -> text
+    const auto textbox = CTextboxBuilder::begin()->defaultText("a <b>x</b> &lt;")->commence();
+    const auto label   = dynamicPointerCast<CTextElement>(textbox->impl->children.at(0)->impl->children.at(0)->impl->children.at(0));
+    ASSERT_TRUE(label);
+
+    const auto DISPLAYED = [&label] { return std::string{pango_layout_get_text(label->m_impl->pangoData.layout)}; };
+
+    EXPECT_EQ(DISPLAYED(), "a <b>x</b> &lt;");
+
+    // the preedit is underlined by us, but it's still the user's text
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Right});
+    SP<IElement>{textbox}->imCommitNewText("<u>&");
+    EXPECT_EQ(DISPLAYED(), "a<u>& <b>x</b> &lt;");
+
+    SP<IElement>{textbox}->imApplyText();
+    EXPECT_EQ(DISPLAYED(), "a<u>& <b>x</b> &lt;");
+    EXPECT_EQ(textbox->currentText(), "a<u>& <b>x</b> &lt;");
 }
 
 TEST(Element, textBoxNewLines) {
