@@ -11,7 +11,6 @@ uniform mat4x2 targetPrimaries;
 
 uniform vec2 fullSizeUntransformed;
 uniform bool axisAligned;
-uniform float radiusOuter;
 uniform float thick;
 
 // Gradients are in OkLabA!!!! {l, a, b, alpha}
@@ -113,7 +112,6 @@ vec4 getColorForCoord(vec2 normalizedCoord) {
 layout(location = 0) out vec4 fragColor;
 void main() {
     highp vec2 pixCoord = vec2(gl_FragCoord);
-    highp vec2 pixCoordOuter = pixCoord;
     float additionalAlpha = 1.0;
 
     vec4 pixColor = vec4(1.0, 1.0, 1.0, 1.0);
@@ -122,17 +120,13 @@ void main() {
 
     pixCoord -= topLeft + fullSize * 0.5;
     pixCoord *= vec2(lessThan(pixCoord, vec2(0.0))) * -2.0 + 1.0;
-    pixCoordOuter = pixCoord;
     pixCoord -= fullSize * 0.5 - radius;
-    pixCoordOuter -= fullSize * 0.5 - radiusOuter;
 
     // center the pixes don't make it top-left
     pixCoord += vec2(1.0, 1.0) / fullSize;
-    pixCoordOuter += vec2(1.0, 1.0) / fullSize;
 
     if (min(pixCoord.x, pixCoord.y) > 0.0 && radius > 0.0) {
 	    float dist = pow(pow(pixCoord.x,roundingPower)+pow(pixCoord.y,roundingPower),1.0/roundingPower);
-	    float distOuter = pow(pow(pixCoordOuter.x,roundingPower)+pow(pixCoordOuter.y,roundingPower),1.0/roundingPower);
         float h = (thick / 2.0);
 
 	    if (dist < radius - h) {
@@ -140,13 +134,10 @@ void main() {
             float normalized = smoothstep(0.0, 1.0, (dist - radius + thick + SMOOTHING_CONSTANT) / (SMOOTHING_CONSTANT * 2.0));
             additionalAlpha *= normalized;
             done = true;
-        } else if (min(pixCoordOuter.x, pixCoordOuter.y) > 0.0) {
+        } else {
             // higher
-            float normalized = 1.0 - smoothstep(0.0, 1.0, (distOuter - radiusOuter + SMOOTHING_CONSTANT) / (SMOOTHING_CONSTANT * 2.0));
+            float normalized = 1.0 - smoothstep(0.0, 1.0, (dist - radius + SMOOTHING_CONSTANT) / (SMOOTHING_CONSTANT * 2.0));
             additionalAlpha *= normalized;
-            done = true;
-        } else if (distOuter < radiusOuter - h) {
-            additionalAlpha = 1.0;
             done = true;
         }
     }
