@@ -2,6 +2,7 @@
 
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
+#include "../types/CornerRadii.hpp"
 #include "../palette/Color.hpp"
 #include "../palette/Gradient.hpp"
 

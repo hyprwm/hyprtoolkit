@@ -8,10 +8,5 @@ in vec4 v_color;
 
 layout(location = 0) out vec4 fragColor;
 void main() {
-    vec4 pixColor = v_color;
-
-    if (radius > 0.0) 
-        pixColor = rounding(pixColor);
-
-    fragColor = pixColor;
+    fragColor = rounding(v_color);
 }

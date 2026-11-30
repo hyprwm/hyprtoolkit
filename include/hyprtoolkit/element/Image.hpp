@@ -3,6 +3,7 @@
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
 #include "../types/ImageTypes.hpp"
+#include "../types/CornerRadii.hpp"
 
 #include <hyprgraphics/resource/AsyncResourceGatherer.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>

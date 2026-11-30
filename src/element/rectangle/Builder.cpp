@@ -25,7 +25,7 @@ SP<CRectangleBuilder> CRectangleBuilder::borderGradient(gradientFn&& f) {
 }
 
 SP<CRectangleBuilder> CRectangleBuilder::rounding(int x) {
-    m_data->rounding = x;
+    m_data->rounding = {x, x, x, x};
     return m_self.lock();
 }
 

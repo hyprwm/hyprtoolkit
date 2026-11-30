@@ -388,7 +388,7 @@ void COpenGLRenderer::initGLResources() {
     m_rectShader.posAttrib     = glGetAttribLocation(prog, "pos");
     m_rectShader.topLeft       = glGetUniformLocation(prog, "topLeft");
     m_rectShader.fullSize      = glGetUniformLocation(prog, "fullSize");
-    m_rectShader.radius        = glGetUniformLocation(prog, "radius");
+    m_rectShader.radii         = glGetUniformLocation(prog, "radii");
     m_rectShader.roundingPower = glGetUniformLocation(prog, "roundingPower");
 
     prog                          = createProgram(VERTSRC, TEXFRAGSRCRGBA);
@@ -405,7 +405,7 @@ void COpenGLRenderer::initGLResources() {
     m_texShader.discardAlphaValue = glGetUniformLocation(prog, "discardAlphaValue");
     m_texShader.topLeft           = glGetUniformLocation(prog, "topLeft");
     m_texShader.fullSize          = glGetUniformLocation(prog, "fullSize");
-    m_texShader.radius            = glGetUniformLocation(prog, "radius");
+    m_texShader.radii             = glGetUniformLocation(prog, "radii");
     m_texShader.applyTint         = glGetUniformLocation(prog, "applyTint");
     m_texShader.tint              = glGetUniformLocation(prog, "tint");
     m_texShader.useAlphaMatte     = glGetUniformLocation(prog, "useAlphaMatte");
@@ -422,7 +422,7 @@ void COpenGLRenderer::initGLResources() {
     m_borderShader.fullSize              = glGetUniformLocation(prog, "fullSize");
     m_borderShader.fullSizeUntransformed = glGetUniformLocation(prog, "fullSizeUntransformed");
     m_borderShader.axisAligned           = glGetUniformLocation(prog, "axisAligned");
-    m_borderShader.radius                = glGetUniformLocation(prog, "radius");
+    m_borderShader.radii                 = glGetUniformLocation(prog, "radii");
     m_borderShader.gradient              = glGetUniformLocation(prog, "gradient");
     m_borderShader.gradientLength        = glGetUniformLocation(prog, "gradientLength");
     m_borderShader.angle                 = glGetUniformLocation(prog, "angle");
@@ -977,6 +977,22 @@ CRegion COpenGLRenderer::damageWithClip() {
     return dmg;
 }
 
+static void uploadCornerRadii(GLint location, const SCornerRadii& radii, const Vector2D& size, float scale) {
+    std::array<float, 4> values = {radii.topLeft * scale, radii.topRight * scale, radii.bottomRight * scale, radii.bottomLeft * scale};
+
+    // the shaders pick a corner by quadrant, so different radii past the middle of the box would leave a seam.
+    // Equal radii don't have one, and can't be limited: e.g. a thin slider fill has to follow the curve of its wider background.
+    if (radii != SCornerRadii{radii.topLeft, radii.topLeft, radii.topLeft, radii.topLeft}) {
+        const auto LIMIT = sc<float>(std::min(size.x, size.y) / 2.0);
+
+        for (auto& v : values) {
+            v = std::min(v, LIMIT);
+        }
+    }
+
+    glUniform4fv(location, 1, values.data());
+}
+
 void COpenGLRenderer::renderRectangle(const SRectangleRenderData& data) {
     const auto PRESENTED     = presentationBox(data.box);
     const auto ROUNDEDBOX    = logicalToGL(PRESENTED);
@@ -1004,7 +1020,7 @@ void COpenGLRenderer::renderRectangle(const SRectangleRenderData& data) {
     // Rounded corners
     glUniform2f(m_rectShader.topLeft, sc<float>(TOPLEFT.x), sc<float>(TOPLEFT.y));
     glUniform2f(m_rectShader.fullSize, sc<float>(FULLSIZE.x), sc<float>(FULLSIZE.y));
-    glUniform1f(m_rectShader.radius, data.rounding * m_scale);
+    uploadCornerRadii(m_rectShader.radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(m_rectShader.roundingPower, 2);
 
     uploadVertices(fullVerts, sizeof(fullVerts));
@@ -1153,7 +1169,7 @@ void COpenGLRenderer::renderTexture(const STextureRenderData& data) {
     // Rounded corners
     glUniform2f(shader->topLeft, TOPLEFT.x, TOPLEFT.y);
     glUniform2f(shader->fullSize, FULLSIZE.x, FULLSIZE.y);
-    glUniform1f(shader->radius, data.rounding * m_scale);
+    uploadCornerRadii(shader->radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(shader->roundingPower, 2);
 
     glUniform1i(shader->discardOpaque, 0);
@@ -1236,7 +1252,7 @@ void COpenGLRenderer::renderBorder(const SBorderRenderData& data) {
     glUniform2f(m_borderShader.fullSize, sc<float>(FULLSIZE.x), sc<float>(FULLSIZE.y));
     glUniform2f(m_borderShader.fullSizeUntransformed, sc<float>(UNTRANSFORMED.width), sc<float>(UNTRANSFORMED.height));
     glUniform1i(m_borderShader.axisAligned, PRESENTED.rot == 0.0);
-    glUniform1f(m_borderShader.radius, data.rounding * m_scale);
+    uploadCornerRadii(m_borderShader.radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(m_borderShader.roundingPower, 2);
     glUniform1f(m_borderShader.thick, data.thick * m_scale);
 
@@ -1293,7 +1309,7 @@ void COpenGLRenderer::renderPolygon(const SPolygonRenderData& data) {
     const auto COL = data.color;
     glUniform4f(m_rectShader.color, COL.r * COL.a, COL.g * COL.a, COL.b * COL.a, COL.a);
 
-    glUniform1f(m_rectShader.radius, 0);
+    glUniform4f(m_rectShader.radii, 0, 0, 0, 0);
 
     std::vector<float> verts;
     verts.resize(data.poly.m_points.size() * 2);

@@ -6,6 +6,8 @@
 #include "../../core/AnimationManager.hpp"
 #include "../Element.hpp"
 
+#include <algorithm>
+
 using namespace Hyprtoolkit;
 
 SP<CRectangleElement> CRectangleElement::create(const SRectangleData& data) {
@@ -163,9 +165,12 @@ CBox CRectangleElement::opaqueBox() {
     if (m_impl->color->value().a != 1.F || impl->effectiveOpacity() != 1.F || impl->hasActiveGeometry())
         return {};
 
-    CBox opaque = impl->position;
-    opaque.x    = 0;
-    opaque.y    = 0;
-    opaque.expand(-(m_impl->data.rounding + m_impl->data.borderThickness));
+    const auto& ROUNDING     = m_impl->data.rounding;
+    const int   MAX_ROUNDING = std::max({ROUNDING.topLeft, ROUNDING.topRight, ROUNDING.bottomRight, ROUNDING.bottomLeft});
+
+    CBox        opaque = impl->position;
+    opaque.x           = 0;
+    opaque.y           = 0;
+    opaque.expand(-(MAX_ROUNDING + m_impl->data.borderThickness));
     return opaque;
 }

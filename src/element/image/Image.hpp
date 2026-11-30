@@ -6,9 +6,9 @@
 namespace Hyprtoolkit {
     struct SImageData {
         std::string                path;
-        float                      a        = 1.F;
-        int                        rounding = 0;
-        bool                       sync     = false;
+        float                      a = 1.F;
+        SCornerRadii               rounding;
+        bool                       sync = false;
         SP<ISystemIconDescription> icon;
         std::vector<uint8_t>       data;
         eImageFitMode              fitMode = IMAGE_FIT_MODE_STRETCH;
