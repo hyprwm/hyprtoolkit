@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <glib-object.h>
+#include <hyprtoolkit/core/Markup.hpp>
 #include <hyprtoolkit/palette/Palette.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <pango/pango.h>
@@ -76,7 +77,7 @@ void CTextElement::setText(std::string text) {
 }
 
 void CTextElement::replaceData(const STextData& data) {
-    const bool TEXT_DIFFERENT      = data.text != m_impl->data.text;
+    const bool TEXT_DIFFERENT      = data.text != m_impl->data.text || data.markup != m_impl->data.markup;
     const auto COLOR               = data.color();
     const bool COLOR_DIFFERENT     = COLOR != m_impl->color->goal();
     const bool ALIGN_DIFFERENT     = data.align != m_impl->data.align;
@@ -532,6 +533,12 @@ static std::string formatColor(uint32_t col) {
 void STextImpl::parseText() {
     parsedLinks.clear();
     hoveredTextLink = nullptr;
+
+    if (!data.markup) {
+        parsedText = Markup::escape(data.text);
+        setPangoText();
+        return;
+    }
 
     size_t      lastTagClose = 0;
     const auto& ORIGINAL     = data.text;
