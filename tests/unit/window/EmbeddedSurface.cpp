@@ -13,6 +13,8 @@
 
 #include "../tricks/Tricks.hpp"
 
+#include <utility>
+
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
 
@@ -66,8 +68,8 @@ class CEmbeddedSurfaceTest : public testing::Test {
     bool                 m_installedServices = false;
 };
 
-// only hands out timers that never fire, which is all tooltips need
-class CTimerOnlyBackend final : public IBackend {
+// hands out timers that never fire, and idles that only run when asked to
+class CTestBackend final : public IBackend {
   public:
     void destroy() override {
         ;
@@ -94,7 +96,13 @@ class CTimerOnlyBackend final : public IBackend {
     }
 
     void addIdle(const std::function<void()>& fn) override {
-        ;
+        m_idles.emplace_back(fn);
+    }
+
+    void runIdles() {
+        for (const auto& fn : std::exchange(m_idles, {})) {
+            fn();
+        }
     }
 
     void enterLoop() override {
@@ -116,19 +124,26 @@ class CTimerOnlyBackend final : public IBackend {
     uint32_t currentModifiers() override {
         return 0;
     }
+
+  private:
+    std::vector<std::function<void()>> m_idles;
 };
 
-class CEmbeddedSurfaceTooltipTest : public CEmbeddedSurfaceTest {
+class CEmbeddedSurfaceBackendTest : public CEmbeddedSurfaceTest {
   protected:
     void SetUp() override {
         CEmbeddedSurfaceTest::SetUp();
-        g_backend = makeShared<CTimerOnlyBackend>();
+        m_backend = makeShared<CTestBackend>();
+        g_backend = m_backend;
     }
 
     void TearDown() override {
         CEmbeddedSurfaceTest::TearDown();
         g_backend.reset();
+        m_backend.reset();
     }
+
+    SP<CTestBackend> m_backend;
 };
 
 // Hovers A, moves onto the adjacent B, then moves within B. Returns the enter / leave log.
@@ -421,6 +436,35 @@ TEST_F(CEmbeddedSurfaceTest, visibilityChangesRelayout) {
     EXPECT_EQ(third->impl->position.x, 24);
 }
 
+TEST_F(CEmbeddedSurfaceBackendTest, scrollAreaReportsLayoutScrollingAfterwards) {
+    Tests::Tricks::createBackendSupport();
+
+    std::vector<double> scrolls;
+    const auto          scroll  = CScrollAreaBuilder::begin()
+                                      ->scrollY(true)
+                                      ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})
+                                      ->onScrolled([&scrolls](SP<CScrollAreaElement>, const Vector2D& pos) { scrolls.emplace_back(pos.y); })
+                                      ->commence();
+    const auto          content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 500}})->commence();
+    scroll->addChild(content);
+    m_surface->rootElement()->addChild(scroll);
+    m_surface->resize({100, 100}, {100, 100}, 1.F);
+
+    scroll->ensureVisible(CBox{0, 150, 10, 50});
+    m_surface->onPreRender();
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 100.F);
+    EXPECT_TRUE(scrolls.empty());
+
+    m_backend->runIdles();
+    EXPECT_EQ(scrolls, std::vector<double>{100});
+
+    // the content got too short for where we are
+    content->rebuild()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 150}})->commence();
+    m_surface->onPreRender();
+    m_backend->runIdles();
+    EXPECT_EQ(scrolls, (std::vector<double>{100, 50}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, scrollAreaInsertsIntoItsContent) {
     Tests::Tricks::createBackendSupport();
 
@@ -532,7 +576,7 @@ TEST_F(CEmbeddedSurfaceTest, windowSeesMouseButtonsWhateverIsHovered) {
     EXPECT_EQ(elementButtons, 1);
 }
 
-TEST_F(CEmbeddedSurfaceTooltipTest, tooltipComesFromParentOfHoveredElement) {
+TEST_F(CEmbeddedSurfaceBackendTest, tooltipComesFromParentOfHoveredElement) {
     const auto parent = CEmbeddedTestElement::create();
     const auto child  = CEmbeddedTestElement::create();
     parent->setTooltip("parent tooltip");
@@ -555,7 +599,7 @@ TEST_F(CEmbeddedSurfaceTooltipTest, tooltipComesFromParentOfHoveredElement) {
     EXPECT_FALSE(m_surface->m_tooltip.hoverTooltipTimer);
 }
 
-TEST_F(CEmbeddedSurfaceTooltipTest, tooltipDoesNotCaptureMouseInput) {
+TEST_F(CEmbeddedSurfaceBackendTest, tooltipDoesNotCaptureMouseInput) {
     std::vector<std::string> log;
 
     const auto               parent = CEmbeddedTestElement::create();

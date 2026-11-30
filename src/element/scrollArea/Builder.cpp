@@ -19,6 +19,11 @@ SP<CScrollAreaBuilder> CScrollAreaBuilder::scrollY(bool x) {
     return m_self.lock();
 }
 
+SP<CScrollAreaBuilder> CScrollAreaBuilder::onScrolled(std::function<void(SP<CScrollAreaElement>, const Hyprutils::Math::Vector2D&)>&& x) {
+    m_data->onScrolled = std::move(x);
+    return m_self.lock();
+}
+
 SP<CScrollAreaBuilder> CScrollAreaBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();
