@@ -36,9 +36,9 @@ namespace Hyprtoolkit {
         bool                                                     userRequestedMouseInput = false;
         bool                                                     userRequestedTouchInput = false;
         std::optional<ePointerShape>                             userPointerShape;
-        bool                                                     grouped                 = false;
-        bool                                                     hasBeenPresented        = false;
-        bool                                                     visible                 = true;
+        bool                                                     grouped          = false;
+        bool                                                     hasBeenPresented = false;
+        bool                                                     visible          = true;
 
         float                                                    opacity          = 1.F;
         bool                                                     opacityAnimated  = false;
@@ -64,6 +64,7 @@ namespace Hyprtoolkit {
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> mouseEnter; // local coords
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> mouseMove;  // local coords
             Hyprutils::Signal::CSignalT<Input::eMouseButton, bool> mouseButton;
+            Hyprutils::Signal::CSignalT<Input::SMouseButtonEvent>  mouseButton2;
             Hyprutils::Signal::CSignalT<>                          mouseLeave;
             Hyprutils::Signal::CSignalT<Input::SAxisEvent>         mouseAxis;
             Hyprutils::Signal::CSignalT<Input::SKeyboardKeyEvent>  key;
@@ -80,6 +81,7 @@ namespace Hyprtoolkit {
             std::function<void()>                                 mouseLeave;
             std::function<void(const Hyprutils::Math::Vector2D&)> mouseMove;
             std::function<void(Input::eMouseButton, bool)>        mouseButton;
+            std::function<void(const Input::SMouseButtonEvent&)>  mouseButton2;
             std::function<void(Input::eAxisAxis, float)>          mouseAxis;
             std::function<void(const Input::SAxisEvent&)>         mouseAxis2;
             std::function<void(const Input::STouchEvent&)>        touchDown;

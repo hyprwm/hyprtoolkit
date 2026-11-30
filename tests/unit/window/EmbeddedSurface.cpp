@@ -272,6 +272,56 @@ TEST_F(CEmbeddedSurfaceTest, elementsCanSetThePointerShape) {
     EXPECT_EQ(shape, HT_POINTER_ARROW);
 }
 
+TEST_F(CEmbeddedSurfaceTest, mouseButton2CountsClicks) {
+    std::vector<uint32_t> counts;
+    Vector2D              lastLocal;
+
+    const auto            make = [&](const CBox& box) {
+        const auto element = CEmbeddedTestElement::create();
+        element->setReceivesMouse(true);
+        element->setMouseButton2([&](const Input::SMouseButtonEvent& event) {
+            lastLocal = event.local;
+            if (event.down)
+                counts.emplace_back(event.clickCount);
+            else
+                EXPECT_EQ(event.clickCount, counts.back());
+        });
+        element->reposition(box);
+        m_surface->rootElement()->addChild(element);
+        return element;
+    };
+
+    const auto first  = make({10, 10, 50, 20});
+    const auto second = make({10, 30, 50, 20});
+
+    const auto click = [this](Input::eMouseButton button = Input::MOUSE_BUTTON_LEFT) {
+        m_surface->pointerButton(button, true);
+        m_surface->pointerButton(button, false);
+    };
+
+    m_surface->pointerEnter({15, 28});
+    click();
+    EXPECT_EQ(lastLocal, Vector2D(5, 18));
+    click();
+    click();
+    EXPECT_EQ(counts, (std::vector<uint32_t>{1, 2, 3}));
+
+    // another button, too far away and another element all start over
+    counts.clear();
+    click(Input::MOUSE_BUTTON_RIGHT);
+    m_surface->pointerMotion({30, 28});
+    click(Input::MOUSE_BUTTON_RIGHT);
+    m_surface->pointerMotion({30, 31});
+    click(Input::MOUSE_BUTTON_RIGHT);
+    EXPECT_EQ(counts, (std::vector<uint32_t>{1, 1, 1}));
+
+    // and so does waiting
+    counts.clear();
+    m_surface->m_lastClick.time -= std::chrono::seconds(1);
+    click(Input::MOUSE_BUTTON_RIGHT);
+    EXPECT_EQ(counts, (std::vector<uint32_t>{1}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, hiddenElementsGetNoInput) {
     Tests::Tricks::createBackendSupport();
 

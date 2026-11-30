@@ -16,6 +16,9 @@
 
 using namespace Hyprtoolkit;
 
+constexpr auto   MULTI_CLICK_TIME     = std::chrono::milliseconds(400);
+constexpr double MULTI_CLICK_DISTANCE = 5.0;
+
 struct Hyprtoolkit::SToolkitWindowData {
     void         lock(const Hyprutils::Math::Vector2D& coord = {});
     void         unlock();
@@ -318,14 +321,48 @@ void IToolkitWindow::mouseButton(const Input::eMouseButton button, bool state) {
         }
     }
 
+    if (state)
+        trackClick(button);
+
+    const auto COUNT = m_lastClick.button == button ? m_lastClick.count : 1;
+    const auto MODS  = g_backend ? g_backend->currentModifiers() : 0;
+
+    // takes a ref, handlers can drop the last one
+    const auto emitTo = [&](const SP<IElement> el) {
+        el->impl->m_externalEvents.mouseButton.emit(button, state);
+        el->impl->m_externalEvents.mouseButton2.emit({
+            .button     = button,
+            .down       = state,
+            .local      = m_mousePos - el->impl->position.pos(),
+            .modMask    = MODS,
+            .clickCount = COUNT,
+        });
+    };
+
     if (m_mainHoverElement && m_mainHoverElement->m_el)
-        m_mainHoverElement->m_el->impl->m_externalEvents.mouseButton.emit(button, state);
+        emitTo(m_mainHoverElement->m_el.lock());
 
     for (const auto& e : m_hoveredElements) {
         if (!e->m_el || (m_mainHoverElement && e->m_el == m_mainHoverElement->m_el))
             continue;
-        e->m_el->impl->m_externalEvents.mouseButton.emit(button, state);
+        emitTo(e->m_el.lock());
     }
+}
+
+void IToolkitWindow::trackClick(Input::eMouseButton button) {
+    const auto EL  = m_mainHoverElement ? m_mainHoverElement->m_el : WP<IElement>{};
+    const auto NOW = std::chrono::steady_clock::now();
+
+    const bool REPEATED = m_lastClick.button == button && m_lastClick.el == EL && NOW - m_lastClick.time <= MULTI_CLICK_TIME &&
+        m_lastClick.pos.distanceSq(m_mousePos) <= MULTI_CLICK_DISTANCE * MULTI_CLICK_DISTANCE;
+
+    m_lastClick = {
+        .button = button,
+        .el     = EL,
+        .pos    = m_mousePos,
+        .time   = NOW,
+        .count  = REPEATED ? m_lastClick.count + 1 : 1,
+    };
 }
 
 void IToolkitWindow::mouseAxis(const Input::SAxisEvent& ev) {

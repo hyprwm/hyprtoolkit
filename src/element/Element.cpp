@@ -45,6 +45,13 @@ IElement::IElement() {
         if (impl->userFns.mouseButton)
             impl->userFns.mouseButton(button, down);
     });
+    impl->m_externalEvents.mouseButton2.listenStatic([this](Input::SMouseButtonEvent event) {
+        if (!impl->userRequestedMouseInput)
+            return;
+
+        if (impl->userFns.mouseButton2)
+            impl->userFns.mouseButton2(event);
+    });
     impl->m_externalEvents.mouseAxis.listenStatic([this](Input::SAxisEvent event) {
         if (!impl->userRequestedMouseInput)
             return;
@@ -355,6 +362,10 @@ void IElement::setMouseMove(std::function<void(const Hyprutils::Math::Vector2D&)
 
 void IElement::setMouseButton(std::function<void(Input::eMouseButton, bool)>&& fn) {
     impl->userFns.mouseButton = std::move(fn);
+}
+
+void IElement::setMouseButton2(std::function<void(const Input::SMouseButtonEvent&)>&& fn) {
+    impl->userFns.mouseButton2 = std::move(fn);
 }
 
 void IElement::setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn) {
