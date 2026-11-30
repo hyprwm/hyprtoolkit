@@ -22,6 +22,7 @@ namespace Hyprtoolkit {
         void                      pointerMotion(const Hyprutils::Math::Vector2D& local) override;
         void                      pointerButton(Input::eMouseButton button, bool pressed) override;
         void                      pointerAxis(Input::eAxisAxis axis, float delta) override;
+        void                      pointerAxis(const Input::SAxisEvent& event) override;
         void                      pointerLeave() override;
         void                      keyboardEnter() override;
         void                      keyboardKey(const Input::SKeyboardKeyEvent& event) override;

@@ -31,12 +31,14 @@ namespace Hyprtoolkit {
         virtual void pointerMotion(const Hyprutils::Math::Vector2D& local)   = 0;
         virtual void pointerButton(Input::eMouseButton button, bool pressed) = 0;
         virtual void pointerAxis(Input::eAxisAxis axis, float delta)         = 0;
-        virtual void pointerLeave()                                          = 0;
-        virtual void keyboardEnter()                                         = 0;
-        virtual void keyboardKey(const Input::SKeyboardKeyEvent& event)      = 0;
-        virtual void keyboardLeave()                                         = 0;
-        virtual void imCommit(const std::string& text)                       = 0;
-        virtual void imApply()                                               = 0;
+        // prefer this one, wheels scroll further when the source is known
+        virtual void pointerAxis(const Input::SAxisEvent& event)        = 0;
+        virtual void pointerLeave()                                     = 0;
+        virtual void keyboardEnter()                                    = 0;
+        virtual void keyboardKey(const Input::SKeyboardKeyEvent& event) = 0;
+        virtual void keyboardLeave()                                    = 0;
+        virtual void imCommit(const std::string& text)                  = 0;
+        virtual void imApply()                                          = 0;
         // A primary touch without a touch-aware target emulates a captured
         // left-button tap on release. Drag controls should consume touch events.
         virtual void                                        touchDown(int32_t id, const Hyprutils::Math::Vector2D& local, uint32_t timeMs)   = 0;

@@ -168,9 +168,13 @@ void CEmbeddedSurface::pointerButton(Input::eMouseButton button, bool pressed) {
 }
 
 void CEmbeddedSurface::pointerAxis(Input::eAxisAxis axis, float delta) {
+    pointerAxis(Input::SAxisEvent{.axis = axis, .delta = delta});
+}
+
+void CEmbeddedSurface::pointerAxis(const Input::SAxisEvent& event) {
     if (!m_valid)
         return;
-    mouseAxis({.axis = axis, .delta = delta});
+    mouseAxis(event);
 }
 
 void CEmbeddedSurface::pointerLeave() {

@@ -514,6 +514,23 @@ TEST_F(CEmbeddedSurfaceTest, mouseAxisPreservesDelta) {
     EXPECT_EQ(receivedEvent.source, Input::AXIS_SOURCE_WHEEL);
 }
 
+TEST_F(CEmbeddedSurfaceTest, axisEventsKeepTheirSource) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto scroll  = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    const auto content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 500}})->commence();
+    scroll->addChild(content);
+    m_surface->rootElement()->addChild(scroll);
+    m_surface->resize({100, 100}, {100, 100}, 1.F);
+    m_surface->pointerEnter({50, 50});
+
+    m_surface->pointerAxis(Input::AXIS_AXIS_VERTICAL, 10.F);
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 10.F);
+
+    m_surface->pointerAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 10.F, .value120 = 120, .source = Input::AXIS_SOURCE_WHEEL});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 50.F);
+}
+
 TEST_F(CEmbeddedSurfaceTest, alwaysHoveredElementReceivesPointerEventsOnce) {
     const auto element = CEmbeddedTestElement::create(true);
     int        moves = 0, buttons = 0, axes = 0;
