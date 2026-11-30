@@ -7,6 +7,7 @@
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -114,7 +115,7 @@ namespace Hyprtoolkit::LinearLayout {
 
                 // squeeze the last element in
                 child->impl->setFailedPositioning(false);
-                sizes.at(i) = MAX - used;
+                sizes.at(i) = std::max(0.0, MAX - used); // used can be past MAX, we allow for one px
                 used = MAX;
                 continue;
             }
