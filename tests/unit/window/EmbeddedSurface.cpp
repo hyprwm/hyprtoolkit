@@ -383,6 +383,39 @@ TEST_F(CEmbeddedSurfaceTest, textboxKnowsWhetherItIsFocused) {
     EXPECT_FALSE(second->focused());
 }
 
+class CRecordingTextInput final : public ITextInput {
+  public:
+    void activate(EmbeddedSurfaceID surface, const CBox& cursorBox, const std::string& surroundingText, size_t cursor) override {
+        ++m_activations;
+    }
+
+    void deactivate(EmbeddedSurfaceID surface) override {
+        ;
+    }
+
+    size_t m_activations = 0;
+};
+
+TEST_F(CEmbeddedSurfaceTest, onlyFocusedTextboxActivatesIM) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto im                = makeShared<CRecordingTextInput>();
+    g_backendServices->textInput = im;
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("abc")->commence();
+    m_surface->rootElement()->addChild(textbox);
+
+    textbox->setText("def");
+    EXPECT_EQ(im->m_activations, 0);
+
+    textbox->focus();
+    EXPECT_GT(im->m_activations, 0);
+
+    const auto ACTIVATIONS = im->m_activations;
+    textbox->setText("ghi");
+    EXPECT_GT(im->m_activations, ACTIVATIONS);
+}
+
 TEST_F(CEmbeddedSurfaceTest, textboxCallbackWaitsForIMCommit) {
     Tests::Tricks::createBackendSupport();
 
