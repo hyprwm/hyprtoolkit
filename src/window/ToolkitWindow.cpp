@@ -221,20 +221,20 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
         m_mainHoverElement = makeShared<SToolkitFocusLock>(el, coords - el->impl->position.pos());
     }
 
-    if (m_mainHoverElement && m_mainHoverElement->m_el) {
-        if (auto fn = m_mainHoverElement->m_el->pointerShapeFn(); fn)
-            m_pointerFn = fn;
-        else {
-            setCursor(m_mainHoverElement->m_el->pointerShape());
-            m_pointerFn = nullptr;
-        }
-    } else {
-        setCursor(HT_POINTER_ARROW);
-        m_pointerFn = nullptr;
-    }
+    refreshCursor();
+}
+
+void IToolkitWindow::refreshCursor() {
+    const auto EL = m_mainHoverElement ? m_mainHoverElement->m_el.lock() : nullptr;
+
+    m_pointerFn = EL && !EL->impl->userPointerShape ? EL->pointerShapeFn() : nullptr;
 
     if (m_pointerFn)
         setCursor(m_pointerFn());
+    else if (EL)
+        setCursor(EL->impl->userPointerShape.value_or(EL->pointerShape()));
+    else
+        setCursor(HT_POINTER_ARROW);
 }
 
 void IToolkitWindow::updateTooltipTarget(SP<IElement> el) {

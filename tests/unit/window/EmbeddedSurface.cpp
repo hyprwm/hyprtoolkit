@@ -242,6 +242,36 @@ TEST_F(CEmbeddedSurfaceTest, insertChildOrdersChildren) {
     EXPECT_EQ(first->impl->position.x, 20);
 }
 
+TEST_F(CEmbeddedSurfaceTest, elementsCanSetThePointerShape) {
+    Tests::Tricks::createBackendSupport();
+
+    ePointerShape shape = HT_POINTER_ARROW;
+    m_surface->IEmbeddedSurface::m_events.cursorChanged.listenStatic([&shape](ePointerShape x) { shape = x; });
+
+    const auto textbox = CTextboxBuilder::begin()->commence();
+    SP<IElement>{textbox}->reposition({0, 0, 50, 50});
+    m_surface->rootElement()->addChild(textbox);
+
+    textbox->setPointerShape(HT_POINTER_NOT_ALLOWED);
+    EXPECT_EQ(shape, HT_POINTER_ARROW);
+
+    m_surface->pointerEnter({10, 10});
+    EXPECT_EQ(shape, HT_POINTER_NOT_ALLOWED);
+
+    // while hovered
+    textbox->setPointerShape(HT_POINTER_WAIT);
+    EXPECT_EQ(shape, HT_POINTER_WAIT);
+
+    m_surface->pointerMotion({11, 11});
+    EXPECT_EQ(shape, HT_POINTER_WAIT);
+
+    textbox->setPointerShape(std::nullopt);
+    EXPECT_EQ(shape, HT_POINTER_TEXT);
+
+    m_surface->pointerMotion({60, 60});
+    EXPECT_EQ(shape, HT_POINTER_ARROW);
+}
+
 TEST_F(CEmbeddedSurfaceTest, hiddenElementsGetNoInput) {
     Tests::Tricks::createBackendSupport();
 

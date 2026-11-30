@@ -75,6 +75,8 @@ namespace Hyprtoolkit {
         virtual void setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn);
         // like setMouseAxis, but with the wheel steps and the source of the scroll
         virtual void setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn);
+        // the cursor over this element, if it gets mouse input. std::nullopt goes back to the element's own
+        void         setPointerShape(std::optional<ePointerShape> shape);
         virtual void setReceivesTouch(bool x);
         virtual void setTouchDown(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchMotion(std::function<void(const Input::STouchEvent&)>&& fn);
