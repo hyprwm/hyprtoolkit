@@ -22,12 +22,14 @@ namespace Hyprtoolkit {
         static Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        label(std::string&&);
         Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        items(std::vector<std::string>&&);
-        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        currentItem(size_t);
-        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        onChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CSpinboxElement>, size_t)>&&);
-        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        fill(bool);
-        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder>        size(CDynamicSize&&);
+        // whether the label and the items are markup, on by default
+        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> markup(bool);
+        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> currentItem(size_t);
+        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> onChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CSpinboxElement>, size_t)>&&);
+        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> fill(bool);
+        Hyprutils::Memory::CSharedPointer<CSpinboxBuilder> size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CSpinboxElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CSpinboxElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CSpinboxBuilder> m_self;

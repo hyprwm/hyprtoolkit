@@ -36,6 +36,7 @@ void CSpinboxSpinner::init() {
 
     m_label = CTextBuilder::begin()
                   ->text(m_parent->m_impl->data.items.empty() ? "" : std::string{m_parent->m_impl->data.items.at(m_parent->m_impl->data.currentItem)})
+                  ->markup(m_parent->m_impl->data.markup)
                   ->color([] { return g_palette->m_colors.text; })
                   ->callback([this] {
                       if (impl->window)
@@ -96,7 +97,7 @@ void CSpinboxSpinner::init() {
 }
 
 void CSpinboxSpinner::updateLabel(const std::string& str) {
-    m_label->rebuild()->text(std::string{str})->commence();
+    m_label->rebuild()->text(std::string{str})->markup(m_parent->m_impl->data.markup)->commence();
 }
 
 void CSpinboxSpinner::moveSelection(bool forward) {
