@@ -121,7 +121,8 @@ void CWaylandPopup::close() {
     if (g_waylandPlatform && g_waylandPlatform->m_currentWindow == m_self)
         g_waylandPlatform->m_currentWindow = m_parent;
 
-    if (m_parent)
+    // a parent that's being destroyed still derefs, but its m_popups may already be gone
+    if (!m_parent.expired())
         std::erase(m_parent->m_popups, m_self);
 
     if (!m_open)
