@@ -8,6 +8,7 @@
 #include <hyprtoolkit/core/Timer.hpp>
 #include <hyprtoolkit/element/Image.hpp>
 #include <hyprtoolkit/element/Line.hpp>
+#include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
@@ -338,6 +339,26 @@ TEST_F(CEmbeddedRendererTest, fractionalBordersSurviveReflowAndEdgeDamage) {
             }
         }
     }
+}
+
+TEST_F(CEmbeddedRendererTest, hiddenElementsAreNotDrawn) {
+    const auto RECT = [](const CHyprColor& color) {
+        return CRectangleBuilder::begin()->color([color] { return color; })->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    };
+
+    const auto result = renderPixels({64, 64}, 1.F, [&RECT](CSharedPointer<IElement> root) {
+        const auto               parent = CNullBuilder::begin()->commence();
+        CSharedPointer<IElement> child  = RECT({0.F, 0.F, 1.F, 1.F});
+        parent->addChild(child);
+        root->addChild(RECT({1.F, 0.F, 0.F, 1.F}));
+        root->addChild(parent);
+
+        // has a place to be drawn at, so it's only the visibility that stops it
+        child->reposition({0, 0, 64, 64});
+        parent->setVisible(false);
+    });
+
+    EXPECT_EQ(result.at(32, 32), (std::array<GLubyte, 4>{255, 0, 0, 255}));
 }
 
 TEST_F(CEmbeddedRendererTest, roundsEachCornerSeparately) {

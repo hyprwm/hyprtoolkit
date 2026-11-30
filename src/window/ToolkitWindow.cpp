@@ -87,8 +87,8 @@ void IToolkitWindow::scheduleFrame() {
 void IToolkitWindow::onPreRender() {
     g_animationManager->tick();
 
-    // elements that got removed lose the keyboard. Not on removal, taking one out and adding it right back is fine
-    if (m_keyboardFocus && m_keyboardFocus->impl->window != m_self) {
+    // elements that got removed or hidden lose the keyboard. Not right away, taking one out and adding it back is fine
+    if (m_keyboardFocus && !reachable(m_keyboardFocus)) {
         unfocusKeyboard();
         resetIM();
     }
@@ -142,6 +142,10 @@ void IToolkitWindow::onPreRender() {
     }
 }
 
+bool IToolkitWindow::reachable(const WP<IElement>& el) const {
+    return el && el->impl->window == m_self && el->impl->shown();
+}
+
 void IToolkitWindow::scheduleReposition(WP<IElement> e) {
     m_needsReposition.emplace_back(e);
     scheduleFrame();
@@ -163,7 +167,7 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     m_rootElement->impl->breadthfirst([&el, &tooltipEl, &alwaysHover, coords](SP<IElement> current) {
         const bool acceptsMouse = current->acceptsMouseInput();
 
-        if ((!acceptsMouse && !current->impl->hasTooltip) || !current->impl->position.containsPoint(coords))
+        if ((!acceptsMouse && !current->impl->hasTooltip) || !current->impl->position.containsPoint(coords) || !current->impl->shown())
             return;
 
         // check for any parent being a clip
@@ -251,7 +255,7 @@ void IToolkitWindow::updateTooltipTarget(SP<IElement> el) {
     m_tooltip.hoverTooltipTimer = g_backend->addTimer(
         std::chrono::milliseconds(1000),
         [this, self = m_self](ASP<CTimer> s, void*) {
-            if (!self || !m_tooltip.hoverElement || !m_tooltip.hoverElement->impl->hasTooltip)
+            if (!self || !reachable(m_tooltip.hoverElement) || !m_tooltip.hoverElement->impl->hasTooltip)
                 return;
 
             openTooltip(m_tooltip.hoverElement->impl->tooltip, m_mousePos);
@@ -293,6 +297,10 @@ void IToolkitWindow::mouseMove(const Hyprutils::Math::Vector2D& local) {
 
 void IToolkitWindow::mouseButton(const Input::eMouseButton button, bool state) {
     m_events.mouseButton.emit(button, state);
+
+    // what's under the cursor might have been removed or hidden since it last moved
+    if (state && m_mainHoverElement && !reachable(m_mainHoverElement->m_el))
+        updateFocus(m_mousePos);
 
     m_mouseIsDown = state;
 

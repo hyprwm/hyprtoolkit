@@ -37,6 +37,7 @@ namespace Hyprtoolkit {
         bool                                                     userRequestedTouchInput = false;
         bool                                                     grouped                 = false;
         bool                                                     hasBeenPresented        = false;
+        bool                                                     visible                 = true;
 
         float                                                    opacity          = 1.F;
         bool                                                     opacityAnimated  = false;
@@ -95,6 +96,8 @@ namespace Hyprtoolkit {
         void                      damageEntire();
         void                      damagePresentation();
         void                      setPosition(const Hyprutils::Math::CBox& box);
+        bool                      shown() const; // visible, and so are all the parents
+        std::vector<SP<IElement>> visibleChildren() const;
         Hyprutils::Math::CBox     presentationBox(const Hyprutils::Math::CBox& box) const;
         Hyprutils::Math::CBox     presentationSubtreeBox() const;
         float                     effectiveOpacity() const;

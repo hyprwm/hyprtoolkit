@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -289,6 +290,26 @@ void IElement::setMargin(float thick) {
         impl->window->scheduleReposition(impl->self);
 }
 
+void IElement::setVisible(bool visible) {
+    if (impl->visible == visible)
+        return;
+
+    impl->visible = visible;
+
+    // showing up again isn't a move
+    impl->breadthfirst([](SP<IElement> e) { e->impl->hasBeenPresented = false; });
+
+    if (!impl->window)
+        return;
+
+    impl->damagePresentation();
+    impl->window->scheduleReposition(impl->self);
+}
+
+bool IElement::visible() const {
+    return impl->visible;
+}
+
 void IElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize) {
     impl->setPosition(box);
 
@@ -471,6 +492,28 @@ void SElementInternalData::damageEntire() {
     window->damage(position.copy().expand(2));
 }
 
+bool SElementInternalData::shown() const {
+    if (!visible)
+        return false;
+
+    auto current = parent;
+    while (current) {
+        if (!current->impl->visible)
+            return false;
+
+        current = current->impl->parent;
+    }
+
+    return true;
+}
+
+std::vector<SP<IElement>> SElementInternalData::visibleChildren() const {
+    std::vector<SP<IElement>> result;
+    result.reserve(children.size());
+    std::ranges::copy_if(children, std::back_inserter(result), [](const auto& e) { return e->impl->visible; });
+    return result;
+}
+
 static CBox applyBoxTransform(CBox box, const CBox& from, const CBox& to) {
     if (from.empty() || to.empty())
         return box;
@@ -580,7 +623,7 @@ void SElementInternalData::setFailedPositioning(bool set) {
 
 Vector2D SElementInternalData::maxChildSize(const Vector2D& parent, bool grow) {
     Vector2D max;
-    for (const auto& e : children) {
+    for (const auto& e : visibleChildren()) {
         auto size = e->preferredSize(parent, grow);
         if (!size)
             size = e->minimumSize(parent);

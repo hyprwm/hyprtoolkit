@@ -216,7 +216,7 @@ bool CEmbeddedSurface::clippedAt(SP<IElement> element, const Vector2D& local) {
 SP<IElement> CEmbeddedSurface::touchTarget(const Vector2D& local) {
     SP<IElement> target;
     m_rootElement->impl->breadthfirst([this, &target, local](SP<IElement> element) {
-        if (!element->acceptsTouchInput() || !element->impl->position.containsPoint(local) || clippedAt(element, local))
+        if (!element->acceptsTouchInput() || !element->impl->position.containsPoint(local) || !element->impl->shown() || clippedAt(element, local))
             return;
         target = element;
     });

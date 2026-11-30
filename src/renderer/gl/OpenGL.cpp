@@ -873,7 +873,7 @@ void COpenGLRenderer::renderBreadthfirst(SP<IElement> e) {
     CHyprColor        DEBUG_COLOR  = {Hyprgraphics::CColor::SHSL{.h = 0.0F, .s = 0.7F, .l = 0.5F}, 0.8F};
 
     e->impl->breadthfirst([this, &DEBUG_COLOR](SP<IElement> el) {
-        if (el->impl->failedPositioning)
+        if (el->impl->failedPositioning || !el->impl->shown())
             return;
 
         if (std::ranges::find(m_alreadyRendered, el) != m_alreadyRendered.end())

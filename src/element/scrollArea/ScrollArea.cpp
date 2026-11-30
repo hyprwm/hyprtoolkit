@@ -383,13 +383,14 @@ Vector2D SScrollAreaImpl::maxScroll() {
 }
 
 void SScrollAreaImpl::recalcMaxScroll() {
-    if (inner->impl->children.empty() || !inner->impl->children.at(0)->impl->positionerData) {
+    const auto CHILDREN = inner->impl->visibleChildren();
+    if (CHILDREN.empty() || !CHILDREN.front()->impl->positionerData) {
         cachedMaxScroll = {0, 0};
         return;
     }
 
     const auto VIEWPORT = viewport();
-    cachedMaxScroll     = (inner->impl->children.at(0)
+    cachedMaxScroll     = (CHILDREN.front()
                                ->preferredSize({
                                    data.scrollX ? 99999999999 : VIEWPORT.x,
                                    data.scrollY ? 99999999999 : VIEWPORT.y,
