@@ -4,6 +4,7 @@
 #include <array>
 #include <ranges>
 #include <hyprutils/memory/Casts.hpp>
+#include <hyprutils/os/FileDescriptor.hpp>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "../InternalBackend.hpp"
@@ -301,6 +302,8 @@ void CWaylandPlatform::initSeat() {
             m_waylandState.keyboard = makeShared<CCWlKeyboard>(m_waylandState.seat->sendGetKeyboard());
 
             m_waylandState.keyboard->setKeymap([this](CCWlKeyboard*, wl_keyboard_keymap_format format, int32_t fd, uint32_t size) {
+                const Hyprutils::OS::CFileDescriptor FD{fd};
+
                 if (!m_waylandState.seatState.xkbContext)
                     return;
 
@@ -309,7 +312,7 @@ void CWaylandPlatform::initSeat() {
                     return;
                 }
 
-                const char* buf = (const char*)mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+                const char* buf = (const char*)mmap(nullptr, size, PROT_READ, MAP_PRIVATE, FD.get(), 0);
                 if (buf == MAP_FAILED) {
                     g_logger->log(HT_LOG_ERROR, "wayland: failed to mmap xkb keymap: {}", errno);
                     return;
@@ -321,7 +324,6 @@ void CWaylandPlatform::initSeat() {
                     xkb_keymap_new_from_buffer(m_waylandState.seatState.xkbContext, buf, size - 1, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 
                 munmap((void*)buf, size);
-                close(fd);
 
                 if (!m_waylandState.seatState.xkbKeymap) {
                     g_logger->log(HT_LOG_ERROR, "wayland: failed to compile xkb keymap");
