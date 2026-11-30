@@ -132,6 +132,9 @@ void CTextboxElement::init() {
     });
 
     m_impl->listeners.key = impl->m_externalEvents.key.listen([this](const Input::SKeyboardKeyEvent& ev) {
+        if (!ev.down)
+            return;
+
         if (ev.xkbKeysym == XKB_KEY_BackSpace) {
             if (m_impl->hasSelect()) {
                 m_impl->removeSelectedText();

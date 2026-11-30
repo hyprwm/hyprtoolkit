@@ -96,6 +96,17 @@ TEST(Element, textboxEditing) {
     textbox.reset();
 }
 
+TEST(Element, textboxIgnoresReleases) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("hello")->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_End});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_BackSpace});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_BackSpace, .down = false});
+
+    EXPECT_EQ(textbox->currentText(), "hell");
+}
+
 TEST(Element, textboxDeletesSelectionAtTheEdges) {
     Tests::Tricks::createBackendSupport();
 
