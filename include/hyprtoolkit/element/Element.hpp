@@ -58,6 +58,12 @@ namespace Hyprtoolkit {
         virtual void removeChild(Hyprutils::Memory::CSharedPointer<IElement> child);
         virtual void clearChildren();
         virtual void setMargin(float thick);
+
+        // hidden elements, along with their children, take up no space, aren't drawn and get no input.
+        // use setOpacity(0) to keep the space instead
+        void         setVisible(bool visible);
+        bool         visible() const;
+
         virtual void setGrouped(bool grouped);
 
         // this will make this element get mouse input, then you can get events

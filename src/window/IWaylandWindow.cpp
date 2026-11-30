@@ -111,7 +111,7 @@ void IWaylandWindow::onPreRender() {
     // collect opaque rects across the full element tree, not just direct children
     CRegion                                  rg;
     std::function<void(const SP<IElement>&)> walk = [&](const SP<IElement>& el) {
-        for (const auto& ch : el->impl->children) {
+        for (const auto& ch : el->impl->visibleChildren()) {
             auto opaque = ch->opaqueBox();
             if (!opaque.empty()) {
                 opaque.translate(ch->impl->position.pos());

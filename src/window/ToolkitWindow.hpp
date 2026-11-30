@@ -63,6 +63,9 @@ namespace Hyprtoolkit {
         virtual void                      closeTooltip();
         void                              updateTooltipTarget(SP<IElement> el);
 
+        // whether an element is in this window and not hidden
+        bool                              reachable(const WP<IElement>& el) const;
+
         void                              initElementIfNeeded(SP<IElement>);
 
         // Damage ring is in pixel coords

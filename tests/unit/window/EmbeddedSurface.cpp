@@ -242,6 +242,105 @@ TEST_F(CEmbeddedSurfaceTest, insertChildOrdersChildren) {
     EXPECT_EQ(first->impl->position.x, 20);
 }
 
+TEST_F(CEmbeddedSurfaceTest, hiddenElementsGetNoInput) {
+    Tests::Tricks::createBackendSupport();
+
+    int        belowPresses = 0, abovePresses = 0;
+    const auto below = CEmbeddedTestElement::create();
+    below->setReceivesMouse(true);
+    below->setMouseButton([&belowPresses](Input::eMouseButton, bool down) { belowPresses += down; });
+    below->reposition({0, 0, 50, 50});
+
+    // the parent is what gets hidden, the child is what takes the input
+    const auto parent = CNullBuilder::begin()->commence();
+    const auto above  = CEmbeddedTestElement::create();
+    above->setReceivesMouse(true);
+    above->setMouseButton([&abovePresses](Input::eMouseButton, bool down) { abovePresses += down; });
+    above->reposition({0, 0, 50, 50});
+    parent->addChild(above);
+
+    m_surface->rootElement()->addChild(below);
+    m_surface->rootElement()->addChild(parent);
+
+    const auto click = [this] {
+        m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+        m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, false);
+    };
+
+    m_surface->pointerEnter({10, 10});
+    click();
+    EXPECT_EQ(abovePresses, 1);
+
+    // without the cursor moving
+    parent->setVisible(false);
+    click();
+    EXPECT_EQ(abovePresses, 1);
+    EXPECT_EQ(belowPresses, 1);
+
+    parent->setVisible(true);
+    m_surface->pointerMotion({11, 11});
+    click();
+    EXPECT_EQ(abovePresses, 2);
+    EXPECT_EQ(belowPresses, 1);
+}
+
+TEST_F(CEmbeddedSurfaceTest, removedElementsGetNoClicks) {
+    int        presses = 0;
+    const auto element = CEmbeddedTestElement::create();
+    element->setReceivesMouse(true);
+    element->setMouseButton([&presses](Input::eMouseButton, bool down) { presses += down; });
+    element->reposition({0, 0, 50, 50});
+    m_surface->rootElement()->addChild(element);
+
+    m_surface->pointerEnter({10, 10});
+    m_surface->rootElement()->removeChild(element);
+    m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+
+    EXPECT_EQ(presses, 0);
+}
+
+TEST_F(CEmbeddedSurfaceTest, hiddenTextboxLosesFocus) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto parent  = CNullBuilder::begin()->commence();
+    const auto textbox = CTextboxBuilder::begin()->commence();
+    parent->addChild(textbox);
+    m_surface->rootElement()->addChild(parent);
+    textbox->focus();
+
+    parent->setVisible(false);
+    m_surface->onPreRender();
+    EXPECT_FALSE(m_surface->m_keyboardFocus);
+}
+
+TEST_F(CEmbeddedSurfaceTest, visibilityChangesRelayout) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto BOX    = [] { return CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence(); };
+    const auto row    = CRowLayoutBuilder::begin()->gap(2)->commence();
+    const auto first  = BOX();
+    const auto second = BOX();
+    const auto third  = BOX();
+    row->addChild(first);
+    row->addChild(second);
+    row->addChild(third);
+    m_surface->rootElement()->addChild(row);
+    m_surface->resize({100, 10}, {100, 10}, 1.F);
+    m_surface->onPreRender();
+    EXPECT_EQ(third->impl->position.x, 24);
+    EXPECT_EQ(row->size(), Vector2D(34, 10));
+
+    second->setVisible(false);
+    m_surface->onPreRender();
+    EXPECT_EQ(third->impl->position.x, 12);
+    EXPECT_EQ(row->size(), Vector2D(22, 10));
+
+    second->setVisible(true);
+    m_surface->onPreRender();
+    EXPECT_EQ(second->impl->position.x, 12);
+    EXPECT_EQ(third->impl->position.x, 24);
+}
+
 TEST_F(CEmbeddedSurfaceTest, scrollAreaInsertsIntoItsContent) {
     Tests::Tricks::createBackendSupport();
 
