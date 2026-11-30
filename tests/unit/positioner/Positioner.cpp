@@ -200,3 +200,18 @@ TEST(Positioner, rowLayoutSqueezedChildRecovers) {
     EXPECT_EQ(button->impl->position.x, 50);
     EXPECT_EQ(button->impl->position.w, 450);
 }
+
+// the fit check tolerates one pixel, so there can be less than nothing left to squeeze into.
+TEST(Positioner, rowLayoutSqueezeDoesNotUnderflow) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row    = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(0)->commence();
+    const auto fixed  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {101, 50}})->commence();
+    const auto filler = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    row->addChild(fixed);
+    row->addChild(filler);
+
+    g_positioner->position(row, {{}, {100, 50}});
+    EXPECT_EQ(fixed->impl->position.w, 101);
+    EXPECT_EQ(filler->impl->position.w, 0);
+}
