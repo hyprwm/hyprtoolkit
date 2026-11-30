@@ -260,6 +260,30 @@ WP<CWaylandOutput> CWaylandPlatform::outputForHandle(uint32_t handle) {
 void CWaylandPlatform::initIM() {
     m_waylandState.textInput = makeShared<CCZwpTextInputV3>(m_waylandState.textInputManager->sendGetTextInput(m_waylandState.seat->resource()));
 
+    m_waylandState.textInput->setEnter([this](CCZwpTextInputV3* r, wl_proxy* surf) {
+        m_waylandState.imState.entered = true;
+        m_waylandState.imState.enabled = false;
+
+        // refreshing the preedit makes the element activate the IM for itself
+        const auto WINDOW = windowForSurf(surf);
+        if (const auto ELEMENT = WINDOW ? WINDOW->m_keyboardFocus.lock() : nullptr)
+            ELEMENT->imCommitNewText("");
+    });
+
+    m_waylandState.textInput->setLeave([this](CCZwpTextInputV3* r, wl_proxy* surf) {
+        if (m_waylandState.imState.enabled) {
+            r->sendDisable();
+            r->sendCommit();
+        }
+
+        m_waylandState.imState = {};
+
+        // we won't get a done for the preedit anymore
+        const auto WINDOW = windowForSurf(surf);
+        if (const auto ELEMENT = WINDOW ? WINDOW->m_keyboardFocus.lock() : nullptr)
+            ELEMENT->imCommitNewText("");
+    });
+
     m_waylandState.textInput->setPreeditString([this](CCZwpTextInputV3* r, const char* s, int32_t begin, int32_t end) {
         m_waylandState.imState.preeditBegin  = begin;
         m_waylandState.imState.preeditEnd    = end;
