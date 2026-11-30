@@ -218,10 +218,18 @@ void IElement::addChild(Hyprutils::Memory::CSharedPointer<IElement> child) {
     if (std::ranges::find(impl->children, child) != impl->children.end())
         return;
 
-    child->impl->parent = impl->self.lock();
-    child->impl->window = impl->window;
-    child->impl->breadthfirst([w = impl->window.lock()](SP<IElement> e) { e->impl->setWindow(w); });
-    impl->children.emplace_back(child);
+    impl->attachChild(child, impl->children.size());
+}
+
+void IElement::insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index) {
+    const auto IT = std::ranges::find(impl->children, child);
+    if (IT == impl->children.end()) {
+        impl->attachChild(child, index);
+        return;
+    }
+
+    impl->children.erase(IT);
+    impl->children.insert(impl->children.begin() + std::min(index, impl->children.size()), child);
 
     if (impl->window)
         impl->window->scheduleReposition(child);
@@ -445,6 +453,16 @@ void SElementInternalData::setWindow(SP<IToolkitWindow> w) {
     hasBeenPresented = false;
     if (w)
         w->scheduleReposition(self);
+}
+
+void SElementInternalData::attachChild(SP<IElement> child, size_t index) {
+    child->impl->parent = self;
+    child->impl->window = window;
+    child->impl->breadthfirst([w = window.lock()](SP<IElement> e) { e->impl->setWindow(w); });
+    children.insert(children.begin() + std::min(index, children.size()), child);
+
+    if (window)
+        window->scheduleReposition(child);
 }
 
 void SElementInternalData::damageEntire() {

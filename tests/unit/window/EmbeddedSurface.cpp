@@ -212,6 +212,50 @@ TEST_F(CEmbeddedSurfaceTest, marginAndGrowChangesRelayout) {
     EXPECT_EQ(child->impl->position, CBox(5, 20, 90, 10));
 }
 
+TEST_F(CEmbeddedSurfaceTest, insertChildOrdersChildren) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto BOX    = [] { return CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence(); };
+    const auto row    = CRowLayoutBuilder::begin()->commence();
+    const auto first  = BOX();
+    const auto second = BOX();
+    const auto third  = BOX();
+    m_surface->rootElement()->addChild(row);
+    m_surface->resize({100, 10}, {100, 10}, 1.F);
+
+    row->addChild(third);
+    row->insertChild(first, 0);
+    row->insertChild(second, 1);
+    m_surface->onPreRender();
+    EXPECT_EQ(first->impl->position.x, 0);
+    EXPECT_EQ(second->impl->position.x, 10);
+    EXPECT_EQ(third->impl->position.x, 20);
+    EXPECT_EQ(second->impl->parent, SP<IElement>{row});
+    EXPECT_EQ(second->impl->window, m_surface->m_self);
+
+    // already in, so it moves
+    row->insertChild(first, 100);
+    m_surface->onPreRender();
+    EXPECT_EQ(row->impl->children.size(), 3);
+    EXPECT_EQ(second->impl->position.x, 0);
+    EXPECT_EQ(third->impl->position.x, 10);
+    EXPECT_EQ(first->impl->position.x, 20);
+}
+
+TEST_F(CEmbeddedSurfaceTest, scrollAreaInsertsIntoItsContent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto scroll = CScrollAreaBuilder::begin()->scrollY(true)->commence();
+    const auto first  = CNullBuilder::begin()->commence();
+    const auto second = CNullBuilder::begin()->commence();
+
+    scroll->addChild(second);
+    scroll->insertChild(first, 0);
+
+    EXPECT_EQ(first->impl->parent, second->impl->parent);
+    EXPECT_EQ(first->impl->parent->impl->children, (std::vector<SP<IElement>>{first, second}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, mouseInputCanBeDisabled) {
     const auto element = CEmbeddedTestElement::create();
     int        moves   = 0;

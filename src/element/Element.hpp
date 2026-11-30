@@ -91,6 +91,7 @@ namespace Hyprtoolkit {
         void                      bfHelper(std::vector<SP<IElement>> elements, const std::function<void(SP<IElement>)>& fn);
         void                      breadthfirst(const std::function<void(SP<IElement>)>& fn);
         void                      setWindow(SP<IToolkitWindow> w);
+        void                      attachChild(SP<IElement> child, size_t index);
         void                      damageEntire();
         void                      damagePresentation();
         void                      setPosition(const Hyprutils::Math::CBox& box);
