@@ -52,6 +52,9 @@ CConfigManager::CConfigManager() : m_inotifyFd(inotify_init()) {
     const auto CFGPATH = Hyprutils::Path::findConfig("hyprtoolkit").first.value_or("");
     m_configPath       = CFGPATH;
 
+    // relative sources are resolved against this
+    m_configCurrentPath = CFGPATH;
+
     if (CFGPATH.empty())
         g_logger->log(HT_LOG_DEBUG,
                       "CConfigManager: no hyprtoolkit.conf found, using defaults (expected at $XDG_CONFIG_HOME/hypr/hyprtoolkit.conf or ~/.config/hypr/hyprtoolkit.conf)");
