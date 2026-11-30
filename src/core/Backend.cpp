@@ -448,6 +448,8 @@ void CBackend::reloadTheme() {
             reloadRecurse(p->m_rootElement);
         }
     }
+
+    m_events.paletteChanged.emit();
 }
 
 void CBackend::addFd(int fd, std::function<void()>&& callback) {
