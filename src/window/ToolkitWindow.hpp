@@ -55,6 +55,7 @@ namespace Hyprtoolkit {
 
         virtual void                      updateFocus(const Hyprutils::Math::Vector2D& coords);
         virtual void                      setCursor(ePointerShape shape) = 0;
+        void                              refreshCursor();
 
         virtual void                      setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor);
         virtual void                      resetIM();

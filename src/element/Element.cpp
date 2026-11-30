@@ -365,6 +365,16 @@ void IElement::setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn)
     impl->userFns.mouseAxis2 = std::move(fn);
 }
 
+void IElement::setPointerShape(std::optional<ePointerShape> shape) {
+    if (impl->userPointerShape == shape)
+        return;
+
+    impl->userPointerShape = shape;
+
+    if (impl->window && impl->window->m_mainHoverElement && impl->window->m_mainHoverElement->m_el == impl->self)
+        impl->window->refreshCursor();
+}
+
 void IElement::setReceivesTouch(bool x) {
     impl->userRequestedTouchInput = x;
 }
