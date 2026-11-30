@@ -164,10 +164,8 @@ CWaylandPlatform::~CWaylandPlatform() {
     if (m_drmState.fd >= 0)
         close(m_drmState.fd);
 
-    if (m_waylandState.seatState.xkbState)
-        xkb_state_unref(m_waylandState.seatState.xkbState);
-    if (m_waylandState.seatState.xkbKeymap)
-        xkb_keymap_unref(m_waylandState.seatState.xkbKeymap);
+    freeKeymap();
+
     if (m_waylandState.seatState.xkbContext)
         xkb_context_unref(m_waylandState.seatState.xkbContext);
 
@@ -317,6 +315,8 @@ void CWaylandPlatform::initSeat() {
                     return;
                 }
 
+                freeKeymap();
+
                 m_waylandState.seatState.xkbKeymap =
                     xkb_keymap_new_from_buffer(m_waylandState.seatState.xkbContext, buf, size - 1, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 
@@ -342,6 +342,9 @@ void CWaylandPlatform::initSeat() {
                 }
 
                 m_waylandState.seatState.xkbComposeState = xkb_compose_state_new(PCOMOPOSETABLE, XKB_COMPOSE_STATE_NO_FLAGS);
+
+                // the state holds its own ref
+                xkb_compose_table_unref(PCOMOPOSETABLE);
             });
 
             m_waylandState.keyboard->setModifiers([this](CCWlKeyboard* r, uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched, uint32_t mods_locked, uint32_t group) {
@@ -501,6 +504,19 @@ void CWaylandPlatform::initSeat() {
             m_waylandState.touch.reset();
         }
     });
+}
+
+void CWaylandPlatform::freeKeymap() {
+    auto& seat = m_waylandState.seatState;
+
+    // these all accept null
+    xkb_compose_state_unref(seat.xkbComposeState);
+    xkb_state_unref(seat.xkbState);
+    xkb_keymap_unref(seat.xkbKeymap);
+
+    seat.xkbComposeState = nullptr;
+    seat.xkbState        = nullptr;
+    seat.xkbKeymap       = nullptr;
 }
 
 void CWaylandPlatform::initShell() {
