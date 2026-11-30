@@ -359,7 +359,8 @@ void CTextboxElement::init() {
         }
 
         if ((ev.xkbKeysym == XKB_KEY_C || ev.xkbKeysym == XKB_KEY_c) && (ev.modMask & Input::HT_MODIFIER_CTRL)) {
-            if (m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
+            // what's masked on screen doesn't belong in the clipboard
+            if (!m_impl->data.password && m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
                 const auto begin = std::min(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 const auto end   = std::max(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 g_backendServices->clipboard->setText(m_impl->data.text.substr(begin, end - begin));
@@ -368,7 +369,8 @@ void CTextboxElement::init() {
         }
 
         if ((ev.xkbKeysym == XKB_KEY_X || ev.xkbKeysym == XKB_KEY_x) && (ev.modMask & Input::HT_MODIFIER_CTRL)) {
-            if (m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
+            // what's masked on screen doesn't belong in the clipboard
+            if (!m_impl->data.password && m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
                 const auto begin = std::min(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 const auto end   = std::max(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 g_backendServices->clipboard->setText(m_impl->data.text.substr(begin, end - begin));

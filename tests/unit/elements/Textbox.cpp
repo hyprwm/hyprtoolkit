@@ -7,11 +7,25 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "../tricks/Tricks.hpp"
+#include "core/BackendContext.hpp"
 #include "element/Element.hpp"
 #include "hyprtoolkit/core/Input.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
+
+class CRecordingClipboard final : public IClipboard {
+  public:
+    void setText(const std::string& text) override {
+        m_text = text;
+    }
+
+    std::string getText() override {
+        return m_text;
+    }
+
+    std::string m_text;
+};
 
 TEST(Element, textboxNavigation) {
     Tests::Tricks::createBackendSupport();
@@ -114,6 +128,28 @@ TEST(Element, textboxShortcutsAreNotText) {
         textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_z, .utf8 = "z", .modMask = mod});
     }
     EXPECT_EQ(textbox->currentText(), "zzzz");
+}
+
+TEST(Element, textboxDoesNotCopyPasswords) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto clipboard         = makeShared<CRecordingClipboard>();
+    g_backendServices            = makeUnique<SBackendServices>(makeDefaultBackendServices());
+    g_backendServices->clipboard = clipboard;
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("hunter2")->password(true)->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_a, .modMask = Input::HT_MODIFIER_CTRL});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_c, .modMask = Input::HT_MODIFIER_CTRL});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_x, .modMask = Input::HT_MODIFIER_CTRL});
+    EXPECT_EQ(clipboard->m_text, "");
+    EXPECT_EQ(textbox->currentText(), "hunter2");
+
+    // revealed, it's on screen anyways
+    textbox->setPassword(false);
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_c, .modMask = Input::HT_MODIFIER_CTRL});
+    EXPECT_EQ(clipboard->m_text, "hunter2");
+
+    g_backendServices.reset();
 }
 
 TEST(Element, textBoxNewLines) {
