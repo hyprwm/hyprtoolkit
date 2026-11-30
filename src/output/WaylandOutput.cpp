@@ -2,6 +2,8 @@
 #include "../core/InternalBackend.hpp"
 #include "../helpers/Memory.hpp"
 
+#include <cmath>
+
 using namespace Hyprtoolkit;
 
 static Hyprutils::Math::eTransform wlTransformToHyprutils(wl_output_transform t) {
@@ -45,7 +47,11 @@ CWaylandOutput::CWaylandOutput(wl_proxy* wlResource, uint32_t id) : m_id(id), m_
         else
             m_configuration.size = {width, height};
 
-        g_logger->log(HT_LOG_DEBUG, "wayland output {}: dimensions {}", m_id, m_configuration.size);
+        // in mHz, 0 when it makes no sense for the output
+        if (refresh > 0)
+            m_configuration.fps = std::round(refresh / 1000.0);
+
+        g_logger->log(HT_LOG_DEBUG, "wayland output {}: dimensions {} @ {}", m_id, m_configuration.size, m_configuration.fps);
     });
 
     m_wlOutput->setGeometry(
