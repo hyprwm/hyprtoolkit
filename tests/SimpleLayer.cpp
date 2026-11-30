@@ -18,8 +18,8 @@ int main(int argc, char** argv, char** envp) {
 
     auto window = CWindowBuilder::begin()
                       ->type(HT_WINDOW_LAYER)
-                      ->anchor(1 | 4 | 8)
-                      ->layer(1)
+                      ->anchor(HT_LAYER_ANCHOR_TOP | HT_LAYER_ANCHOR_LEFT | HT_LAYER_ANCHOR_RIGHT)
+                      ->layer(HT_LAYER_BOTTOM)
                       ->preferredSize({0, 40})
                       ->exclusiveZone(40)
                       ->appTitle("Hello World!")

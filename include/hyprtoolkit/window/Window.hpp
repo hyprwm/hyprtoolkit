@@ -34,6 +34,31 @@ namespace Hyprtoolkit {
         HT_RESIZE_EDGE_BOTTOM_RIGHT = 10,
     };
 
+    // matches zwlr_layer_shell_v1.layer
+    enum eLayer : uint32_t {
+        HT_LAYER_BACKGROUND = 0,
+        HT_LAYER_BOTTOM     = 1,
+        HT_LAYER_TOP        = 2,
+        HT_LAYER_OVERLAY    = 3,
+    };
+
+    // matches zwlr_layer_surface_v1.anchor; combine with bitwise or
+    enum eLayerAnchor : uint32_t {
+        HT_LAYER_ANCHOR_NONE   = 0,
+        HT_LAYER_ANCHOR_TOP    = 1,
+        HT_LAYER_ANCHOR_BOTTOM = 2,
+        HT_LAYER_ANCHOR_LEFT   = 4,
+        HT_LAYER_ANCHOR_RIGHT  = 8,
+        HT_LAYER_ANCHOR_ALL    = 15,
+    };
+
+    // matches zwlr_layer_surface_v1.keyboard_interactivity
+    enum eLayerKeyboard : uint32_t {
+        HT_LAYER_KEYBOARD_NONE      = 0,
+        HT_LAYER_KEYBOARD_EXCLUSIVE = 1,
+        HT_LAYER_KEYBOARD_ON_DEMAND = 2,
+    };
+
     class CWindowBuilder {
       public:
         ~CWindowBuilder() = default;
@@ -59,11 +84,11 @@ namespace Hyprtoolkit {
         // only for HT_WINDOW_LAYER
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> marginTopLeft(const Hyprutils::Math::Vector2D&);
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> marginBottomRight(const Hyprutils::Math::Vector2D&);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> layer(uint32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> anchor(uint32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveEdge(uint32_t);
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> layer(uint32_t);         // eLayer
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> anchor(uint32_t);        // eLayerAnchor
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveEdge(uint32_t); // eLayerAnchor
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveZone(int32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> kbInteractive(uint32_t);
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> kbInteractive(uint32_t); // eLayerKeyboard
 
         // only for HT_WINDOW_TOPLEVEL: request a keyboard shortcuts inhibitor so the compositor does
         // not fire its global keybinds while this window is focused. useful for modal prompts.
