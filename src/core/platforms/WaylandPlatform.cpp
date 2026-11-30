@@ -766,13 +766,14 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
 
         const bool COMPOSED = composeStatus == XKB_COMPOSE_COMPOSED;
 
-        char       buf[16] = {0};
-        int        len     = COMPOSED ? xkb_compose_state_get_utf8(m_waylandState.seatState.xkbComposeState, buf, sizeof(buf)) /* nullbyte */ + 1 :
-                                        xkb_keysym_to_utf8(SYM, buf, sizeof(buf)) /* already includes a nullbyte */;
+        // a compose sequence can be a whole string, and the length returned for it isn't limited to the buffer
+        std::array<char, 256> buf = {};
+        const int             LEN = COMPOSED ? xkb_compose_state_get_utf8(m_waylandState.seatState.xkbComposeState, buf.data(), buf.size()) /* nullbyte */ + 1 :
+                                               xkb_keysym_to_utf8(SYM, buf.data(), buf.size()) /* already includes a nullbyte */;
 
-        if (len > 1) {
+        if (LEN > 1) {
             e.xkbKeysym = SYM;
-            e.utf8      = std::string{buf, sc<size_t>(len - 1)};
+            e.utf8      = std::string{buf.data(), std::min(sc<size_t>(LEN - 1), buf.size() - 1)};
             window->keyboardKey(e);
             m_waylandState.seatState.repeatKeyEvent = e;
         }
