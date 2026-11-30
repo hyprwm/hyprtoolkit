@@ -53,6 +53,8 @@ namespace Hyprtoolkit {
         virtual void setPositionFlag(ePositionFlag flag, bool set);
         virtual void setAbsolutePosition(const Hyprutils::Math::Vector2D& offset);
         virtual void addChild(Hyprutils::Memory::CSharedPointer<IElement> child);
+        // like addChild, but at an index. Moves the child there if it's already in. Past the end is the end
+        virtual void insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index);
         virtual void removeChild(Hyprutils::Memory::CSharedPointer<IElement> child);
         virtual void clearChildren();
         virtual void setMargin(float thick);

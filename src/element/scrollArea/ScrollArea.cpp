@@ -255,6 +255,10 @@ void CScrollAreaElement::addChild(SP<IElement> child) {
     m_impl->inner->addChild(child);
 }
 
+void CScrollAreaElement::insertChild(SP<IElement> child, size_t index) {
+    m_impl->inner->insertChild(child, index);
+}
+
 void CScrollAreaElement::removeChild(SP<IElement> child) {
     m_impl->inner->removeChild(child);
 }

@@ -43,6 +43,7 @@ namespace Hyprtoolkit {
 
         // user children are routed into the inner scrolled layer
         virtual void addChild(Hyprutils::Memory::CSharedPointer<IElement> child);
+        virtual void insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index);
         virtual void removeChild(Hyprutils::Memory::CSharedPointer<IElement> child);
         virtual void clearChildren();
 
