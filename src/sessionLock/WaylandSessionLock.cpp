@@ -44,7 +44,7 @@ void CWaylandSessionLockState::unlock() {
 }
 
 void CWaylandSessionLockState::onOutputRemoved(uint32_t outputHandle) {
-    auto lockSurfaceIt = std::ranges::find_if(m_lockSurfaces, [outputHandle](const auto& other) { return other->m_outputHandle == outputHandle; });
+    auto lockSurfaceIt = std::ranges::find_if(m_lockSurfaces, [outputHandle](const auto& other) { return other && other->m_outputHandle == outputHandle; });
     if (lockSurfaceIt != m_lockSurfaces.end()) {
         (*lockSurfaceIt)->m_events.closeRequest.emit();
         m_lockSurfaces.erase(lockSurfaceIt);
