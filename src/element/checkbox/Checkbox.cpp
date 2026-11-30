@@ -107,10 +107,13 @@ CCheckboxElement::CCheckboxElement(const SCheckboxData& data) : IElement(), m_im
 
             m_impl->data.toggled = !m_impl->data.toggled;
 
+            // callbacks can drop the last ref to us
+            const auto SELF = m_impl->self.lock();
+
             if (m_impl->data.onToggled)
-                m_impl->data.onToggled(m_impl->self.lock(), m_impl->data.toggled);
+                m_impl->data.onToggled(SELF, m_impl->data.toggled);
             if (m_impl->onToggledInternal)
-                m_impl->onToggledInternal(m_impl->self.lock(), m_impl->data.toggled);
+                m_impl->onToggledInternal(SELF, m_impl->data.toggled);
 
             m_impl->foreground->recheckColor();
         }

@@ -133,3 +133,25 @@ TEST(Element, checkboxLabelShrinksBeforeSiblings) {
     g_positioner->position(row, {{}, {76.F, 40.F}});
     EXPECT_FALSE(box->impl->failedPositioning);
 }
+
+TEST(Element, checkboxSurvivesBeingDestroyedInCallback) {
+    Tests::Tricks::createBackendSupport();
+
+    int  toggles  = 0;
+    auto checkbox = CCheckboxBuilder::begin()->commence();
+    checkbox
+        ->rebuild() //
+        ->onToggled([&](SP<CCheckboxElement>, bool) {
+            ++toggles;
+            checkbox.reset();
+        })
+        ->commence();
+
+    const WP<CCheckboxElement> WEAK = checkbox;
+
+    checkbox->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    checkbox->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, false);
+
+    EXPECT_EQ(toggles, 1);
+    EXPECT_TRUE(WEAK.expired());
+}
