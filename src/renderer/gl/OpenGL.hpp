@@ -38,6 +38,8 @@ namespace Hyprtoolkit {
         virtual void                  renderRectangle(const SRectangleRenderData& data);
         virtual SP<IRendererTexture>  uploadTexture(const STextureData& data);
         virtual SP<IRendererTexture>  importTexture(const SImportData& data);
+        virtual SP<IRendererTexture>  createTexture(CCairoSurface& surface);
+        virtual void                  updateTexture(const SP<IRendererTexture>& texture, CCairoSurface& surface, const CRegion& region);
         virtual void                  renderTexture(const STextureRenderData& data);
         virtual void                  renderBorder(const SBorderRenderData& data);
         virtual void                  renderPolygon(const SPolygonRenderData& data);

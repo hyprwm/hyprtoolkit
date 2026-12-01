@@ -6,6 +6,8 @@
 #include <hyprtoolkit/types/ImageTypes.hpp>
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Misc.hpp>
+#include <hyprutils/math/Region.hpp>
+#include <hyprgraphics/cairo/CairoSurface.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <hyprgraphics/resource/resources/AsyncResource.hpp>
 #include <aquamarine/buffer/Buffer.hpp>
@@ -80,17 +82,24 @@ namespace Hyprtoolkit {
         virtual void                 renderRectangle(const SRectangleRenderData& data)                      = 0;
         virtual SP<IRendererTexture> uploadTexture(const STextureData& data)                                = 0;
         virtual SP<IRendererTexture> importTexture(const SImportData& data)                                 = 0; // null if it can't be
-        virtual void                 renderTexture(const STextureRenderData& data)                          = 0;
-        virtual void                 renderBorder(const SBorderRenderData& data)                            = 0;
-        virtual void                 renderPolygon(const SPolygonRenderData& data)                          = 0;
-        virtual void                 renderLine(const SLineRenderData& data)                                = 0;
-        virtual void                 signalRenderPoint(SP<CSyncTimeline> timeline)                          = 0;
 
-        virtual SP<CSyncTimeline>    exportSync(SP<Aquamarine::IBuffer> buf) = 0;
+        // from an ARGB32 surface, null if it's broken or too big
+        virtual SP<IRendererTexture> createTexture(CCairoSurface& surface) = 0;
 
-        virtual bool                 explicitSyncSupported() = 0;
+        // uploads a region of the surface, which has to have the same size as the texture. Both only while rendering
+        virtual void              updateTexture(const SP<IRendererTexture>& texture, CCairoSurface& surface, const CRegion& region) = 0;
 
-        virtual int                  getMaxTextureSize() = 0;
+        virtual void              renderTexture(const STextureRenderData& data) = 0;
+        virtual void              renderBorder(const SBorderRenderData& data)   = 0;
+        virtual void              renderPolygon(const SPolygonRenderData& data) = 0;
+        virtual void              renderLine(const SLineRenderData& data)       = 0;
+        virtual void              signalRenderPoint(SP<CSyncTimeline> timeline) = 0;
+
+        virtual SP<CSyncTimeline> exportSync(SP<Aquamarine::IBuffer> buf) = 0;
+
+        virtual bool              explicitSyncSupported() = 0;
+
+        virtual int               getMaxTextureSize() = 0;
 
         // box is in the texture's storage, so before its transform. Returns packed RGBA8, empty if it failed.
         virtual std::vector<uint8_t> readTexture(const SP<IRendererTexture>& texture, const CBox& box) = 0;
