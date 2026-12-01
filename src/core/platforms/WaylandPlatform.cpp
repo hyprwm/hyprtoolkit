@@ -134,9 +134,19 @@ bool CWaylandPlatform::attempt() {
         } else if (NAME == wl_output_interface.name) {
             auto newOutput = makeShared<CWaylandOutput>(BIND(&wl_output_interface, 4), id);
             m_outputs.emplace_back(newOutput);
+            if (m_waylandState.xdgOutputMgr)
+                newOutput->initXdgOutput(m_waylandState.xdgOutputMgr);
+
             wl_display_roundtrip(m_waylandState.display); // sync display. We emit a new event where the user expects full data. this is not a common event, sync is ok.
             if (m_waylandState.initialized)
                 g_backend->m_events.outputAdded.emit(newOutput);
+        } else if (NAME == zxdg_output_manager_v1_interface.name) {
+            m_waylandState.xdgOutputMgr = makeShared<CCZxdgOutputManagerV1>(BIND(&zxdg_output_manager_v1_interface, 3));
+            for (const auto& o : m_outputs) {
+                o->initXdgOutput(m_waylandState.xdgOutputMgr);
+            }
+
+            wl_display_roundtrip(m_waylandState.display); // same as for outputs
         } else if (NAME == ext_session_lock_manager_v1_interface.name) {
             m_waylandState.sessionLock = makeShared<CCExtSessionLockManagerV1>(BIND(&ext_session_lock_manager_v1_interface, 1));
         } else if (NAME == wl_data_device_manager_interface.name) {
@@ -226,6 +236,7 @@ void CWaylandPlatform::releaseProxies() {
     }
 
     for (const auto& o : m_outputs) {
+        o->m_xdgOutput.reset();
         o->m_wlOutput.reset();
     }
 }

@@ -139,6 +139,7 @@ endfunction()
 protocolwayland()
 
 protocolnew("stable/xdg-shell" "xdg-shell" false)
+protocolnew("unstable/xdg-output" "xdg-output-unstable-v1" false)
 protocolnew("stable/linux-dmabuf" "linux-dmabuf-v1" false)
 protocolnew("staging/fractional-scale" "fractional-scale-v1" false)
 protocolnew("stable/viewporter" "viewporter" false)

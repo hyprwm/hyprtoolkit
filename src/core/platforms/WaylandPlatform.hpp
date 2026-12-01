@@ -19,6 +19,7 @@
 
 #include <wayland.hpp>
 #include <xdg-shell.hpp>
+#include <xdg-output-unstable-v1.hpp>
 #include <linux-dmabuf-v1.hpp>
 #include <fractional-scale-v1.hpp>
 #include <viewporter.hpp>
@@ -129,6 +130,7 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCZwpKeyboardShortcutsInhibitManagerV1> shortcutsInhibitMgr;
             Hyprutils::Memory::CSharedPointer<CCExtOutputImageCaptureSourceManagerV1> captureSourceMgr;
             Hyprutils::Memory::CSharedPointer<CCExtImageCopyCaptureManagerV1>         copyCaptureMgr;
+            Hyprutils::Memory::CSharedPointer<CCZxdgOutputManagerV1>                  xdgOutputMgr;
             Hyprutils::Memory::CSharedPointer<CCWlDataDeviceManager>                  dataDeviceManager;
             Hyprutils::Memory::CSharedPointer<CCWlDataDevice>                         dataDevice;
             std::vector<Hyprutils::Memory::CSharedPointer<CCWlDataOffer>>             pendingOffers;
