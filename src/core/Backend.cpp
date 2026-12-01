@@ -50,11 +50,18 @@ class CWaylandTextInput final : public ITextInput {
         if (!g_waylandPlatform->m_waylandState.textInput || !g_waylandPlatform->m_waylandState.imState.entered)
             return;
 
-        if (!g_waylandPlatform->m_waylandState.imState.enabled) {
+        auto& im = g_waylandPlatform->m_waylandState.imState;
+
+        // IMEs may answer any commit with a done, which makes the element activate again
+        if (im.enabled && im.cursorBox == cursorBox)
+            return;
+
+        if (!im.enabled) {
             g_waylandPlatform->m_waylandState.textInput->sendEnable();
-            g_waylandPlatform->m_waylandState.imState.enabled = true;
+            im.enabled = true;
         }
 
+        im.cursorBox = cursorBox;
         g_waylandPlatform->m_waylandState.textInput->sendSetCursorRectangle(cursorBox.x, cursorBox.y, cursorBox.w, cursorBox.h);
         g_waylandPlatform->m_waylandState.textInput->sendCommit();
     }
