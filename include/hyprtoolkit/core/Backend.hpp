@@ -11,6 +11,7 @@
 
 #include "LogTypes.hpp"
 #include "BackendServices.hpp"
+#include "Screencopy.hpp"
 #include "SessionLock.hpp"
 #include "../palette/Palette.hpp"
 
@@ -115,6 +116,14 @@ namespace Hyprtoolkit {
             Reading waits for whoever copied, so not on every frame.
         */
         Hyprutils::Memory::CSharedPointer<IClipboard> clipboard();
+
+        /*
+            Create a session to capture an output with, e.g. for a screenshot.
+            Nothing is captured until you call capture() on it. Keep the pointer, dropping it ends the session.
+            Never supported by embedded backends.
+        */
+        std::expected<Hyprutils::Memory::CSharedPointer<IScreencopySession>, eScreencopyError> createScreencopySession(const Hyprutils::Memory::CSharedPointer<IOutput>& output,
+                                                                                                                       const SScreencopyOptions& options = {});
 
         struct {
             /*
