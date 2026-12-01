@@ -12,11 +12,13 @@
 #include <hyprtoolkit/element/Line.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
+#include <hyprtoolkit/element/Text.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
 
 #include "window/EmbeddedSurface.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -588,4 +590,50 @@ TEST_F(CEmbeddedRendererTest, canvasOnlyRedrawsTheRegion) {
     EXPECT_EQ(PIXEL_AT(0, 63), BLUE);
 
     EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(CEmbeddedRendererTest, synchronousTextIsNeverMissing) {
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop = makeShared<CTestEventLoop>();
+    auto   backend         = IEmbeddedBackend::create(creationData);
+    auto   surface         = backend->createSurface();
+    auto   text            = CTextBuilder::begin()->text("First")->color([] { return CHyprColor{1.F, 1.F, 1.F, 1.F}; })->async(false)->commence();
+
+    GLuint framebuffer = 0, texture = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glGenTextures(1, &texture);
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        text.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 200, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    // only one frame, and from scratch
+    const auto IS_DRAWN = [&surface] {
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        surface->render(0);
+
+        std::vector<GLubyte> pixels(200 * 64 * 4);
+        glReadPixels(0, 0, 200, 64, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return std::ranges::any_of(pixels, [](const auto& p) { return p > 100; });
+    };
+
+    surface->rootElement()->addChild(text);
+    surface->resize({200, 64}, {200, 64}, 1.F);
+
+    EXPECT_TRUE(IS_DRAWN());
+    EXPECT_TRUE(IS_DRAWN());
+
+    for (const auto& t : {"Second", "Something longer", "3"}) {
+        text->setText(t);
+        EXPECT_TRUE(IS_DRAWN()) << t;
+    }
 }

@@ -139,14 +139,19 @@ void CTextElement::paint() {
     if (!textureToUse) {
         if (!m_impl->waitingForTex && !m_impl->resource)
             m_impl->renderTex();
-        return;
+
+        // synchronous text is there already
+        textureToUse = m_impl->tex;
     }
+
+    if (!textureToUse)
+        return;
 
     m_impl->updateScale();
     if (m_impl->needsTexRefresh) {
         if (!m_impl->resource)
             m_impl->renderTex();
-        textureToUse = m_impl->oldTex;
+        textureToUse = m_impl->tex ? m_impl->tex : m_impl->oldTex;
     }
 
     if (!textureToUse)
