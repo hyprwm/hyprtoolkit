@@ -750,6 +750,7 @@ void COpenGLRenderer::uploadVertices(const float* data, size_t size) {
 }
 
 void COpenGLRenderer::registerTexture(const SP<CGLTexture>& texture) {
+    std::erase_if(m_textures, [](const auto& t) { return !t; });
     m_textures.emplace_back(texture);
 }
 
