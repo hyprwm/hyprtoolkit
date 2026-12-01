@@ -196,6 +196,10 @@ if(BUILD_TESTING)
   target_link_libraries(simpleLayer PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests simpleLayer)
 
+  add_executable(screenshot "tests/Screenshot.cpp")
+  target_link_libraries(screenshot PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests screenshot)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
