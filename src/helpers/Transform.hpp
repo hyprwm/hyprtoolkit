@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Misc.hpp>
@@ -20,4 +22,7 @@ namespace Hyprtoolkit::Transform {
 
     // four texcoords of the upright image -> of the buffer
     std::array<float, 8> texcoordsToBuffer(const std::array<float, 8>& texcoords, Hyprutils::Math::eTransform transform);
+
+    // 4 byte pixels of a buffer, without padding -> of the upright image
+    std::vector<uint8_t> pixelsToUpright(std::span<const uint8_t> pixels, const Hyprutils::Math::Vector2D& uprightSize, Hyprutils::Math::eTransform transform);
 }
