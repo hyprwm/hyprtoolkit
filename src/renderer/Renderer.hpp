@@ -92,6 +92,9 @@ namespace Hyprtoolkit {
 
         virtual int                  getMaxTextureSize() = 0;
 
+        // box is in the texture's storage, so before its transform. Returns packed RGBA8, empty if it failed.
+        virtual std::vector<uint8_t> readTexture(const SP<IRendererTexture>& texture, const CBox& box) = 0;
+
         // explicit modifiers that importTexture() takes for the format
         virtual std::vector<uint64_t> importableModifiers(uint32_t drmFormat) = 0;
     };

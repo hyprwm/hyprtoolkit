@@ -49,6 +49,7 @@ namespace Hyprtoolkit {
 
         virtual int                   getMaxTextureSize();
 
+        virtual std::vector<uint8_t>  readTexture(const SP<IRendererTexture>& texture, const CBox& box);
         virtual std::vector<uint64_t> importableModifiers(uint32_t drmFormat);
 
       private:

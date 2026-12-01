@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <hyprutils/memory/Casts.hpp>
+
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
+using namespace Hyprutils::Memory;
 
 // where the top left and the bottom right pixel of a 3x2 image end up in the buffer, following the wl_output.transform spec:
 // flip around the vertical axis first, then rotate counter-clockwise
@@ -49,6 +52,25 @@ TEST(Transform, texcoordsMapToTheSamePixels) {
         EXPECT_EQ((Vector2D{COORDS[2], COORDS[3]} * c.bufferSize).floor(), c.bottomRight);
         EXPECT_FLOAT_EQ(COORDS[4], 0.5F);
         EXPECT_FLOAT_EQ(COORDS[5], 0.5F);
+    }
+}
+
+TEST(Transform, pixelsAreTurnedUpright) {
+    const Vector2D UPRIGHT = {3, 2};
+
+    for (const auto& c : CASES) {
+        SCOPED_TRACE(c.transform);
+
+        // every pixel of the buffer is its own index in the upright image
+        std::vector<uint8_t> buffer(3 * 2 * 4);
+        std::vector<uint8_t> expected;
+        for (uint8_t i = 0; i < 6; ++i) {
+            const auto POS = Transform::uprightToBuffer({sc<double>(i % 3), sc<double>(i / 3), 1, 1}, UPRIGHT, c.transform).pos();
+            std::fill_n(buffer.begin() + (((POS.y * c.bufferSize.x) + POS.x) * 4), 4, i);
+            expected.insert(expected.end(), 4, i);
+        }
+
+        EXPECT_EQ(Transform::pixelsToUpright(buffer, UPRIGHT, c.transform), expected);
     }
 }
 

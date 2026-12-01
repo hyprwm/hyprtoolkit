@@ -1,9 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
+#include <optional>
+#include <vector>
 
+#include <hyprutils/math/Box.hpp>
+#include <hyprutils/math/Misc.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 #include <hyprutils/memory/SharedPtr.hpp>
+#include <hyprutils/os/FileDescriptor.hpp>
 #include <hyprutils/signal/Signal.hpp>
 
 namespace Hyprtoolkit {
@@ -19,6 +25,32 @@ namespace Hyprtoolkit {
         bool cursor = false;
     };
 
+    struct SDMABUFPlane {
+        Hyprutils::OS::CFileDescriptor fd;
+        uint32_t                       offset = 0;
+        uint32_t                       stride = 0;
+    };
+
+    /* Owns its fds, so it's valid for as long as you keep it. Don't write to it. */
+    struct SDMABUF {
+        /* of the buffer, i.e. not rotated */
+        Hyprutils::Math::Vector2D size;
+
+        /* DRM fourcc */
+        uint32_t                  format   = 0;
+        uint64_t                  modifier = 0;
+        std::vector<SDMABUFPlane> planes;
+
+        /* what was already applied to the contents, same as wl_surface.set_buffer_transform. Usually normal, but not guaranteed. */
+        Hyprutils::Math::eTransform transform = Hyprutils::Math::HYPRUTILS_TRANSFORM_NORMAL;
+    };
+
+    /* R, G, B, A bytes (DRM_FORMAT_ABGR8888), top row first, without any padding */
+    struct SPixelBuffer {
+        Hyprutils::Math::Vector2D size;
+        std::vector<uint8_t>      data;
+    };
+
     /*
         A captured frame. Never changes, and doesn't need the session it came from.
         Can be used to create an ImageElement.
@@ -29,6 +61,16 @@ namespace Hyprtoolkit {
 
         /* in pixels, the way the output is rotated */
         virtual Hyprutils::Math::Vector2D size() = 0;
+
+        /* Get the frame as it is on the gpu. Cheap, nothing is copied. */
+        virtual std::expected<SDMABUF, eScreencopyError> exportDMABUF() = 0;
+
+        /*
+            Copy the frame, or a region of it in pixels, to the cpu. The region is cut off at the edges of the frame,
+            and it's an error if nothing is left of it.
+            This waits for the gpu, so not on every frame.
+        */
+        virtual std::expected<SPixelBuffer, eScreencopyError> readPixels(const std::optional<Hyprutils::Math::CBox>& region = std::nullopt) = 0;
 
       protected:
         IScreencopyFrame() = default;

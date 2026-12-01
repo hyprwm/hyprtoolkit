@@ -16,7 +16,9 @@ namespace Hyprtoolkit {
         CWaylandScreencopyFrame(SP<Aquamarine::IBuffer> buffer, SP<Aquamarine::CGBMAllocator> allocator, Hyprutils::Math::eTransform transform);
         virtual ~CWaylandScreencopyFrame() = default;
 
-        virtual Hyprutils::Math::Vector2D size();
+        virtual Hyprutils::Math::Vector2D                     size();
+        virtual std::expected<SDMABUF, eScreencopyError>      exportDMABUF();
+        virtual std::expected<SPixelBuffer, eScreencopyError> readPixels(const std::optional<Hyprutils::Math::CBox>& region = std::nullopt);
 
         // null if it can't be imported. Every call makes a new one, the fit mode is a part of the texture.
         SP<IRendererTexture> texture(eImageFitMode fitMode);

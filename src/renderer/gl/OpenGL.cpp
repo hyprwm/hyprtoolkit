@@ -1078,6 +1078,31 @@ SP<IRendererTexture> COpenGLRenderer::importTexture(const SImportData& data) {
     return TEX;
 }
 
+std::vector<uint8_t> COpenGLRenderer::readTexture(const SP<IRendererTexture>& texture, const CBox& box) {
+    RASSERT(texture->type() == IRendererTexture::TEXTURE_GL, "OpenGL renderer: passed a non-gl texture");
+
+    makeEGLCurrent();
+
+    const auto           TEX = reinterpretPointerCast<CGLTexture>(texture);
+    std::vector<uint8_t> result;
+
+    GLuint               fb = 0;
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, TEX->m_target, TEX->m_texID, 0);
+
+    if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        result.resize(sc<size_t>(box.w) * sc<size_t>(box.h) * 4);
+        glReadPixels(box.x, box.y, box.w, box.h, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
+    } else
+        g_logger->log(HT_LOG_ERROR, "gl: can't read from a texture, incomplete framebuffer");
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fb);
+
+    return result;
+}
+
 std::vector<uint64_t> COpenGLRenderer::importableModifiers(uint32_t drmFormat) {
     if (m_borrowedContext || !m_exts.EXT_image_dma_buf_import_modifiers)
         return {};

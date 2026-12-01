@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <span>
 #include <fcntl.h>
 #include <gbm.h>
 #include <xf86drm.h>
@@ -8,8 +10,12 @@
 #include <drm_fourcc.h>
 
 #include <core/InternalBackend.hpp>
+#include <core/platforms/WaylandPlatform.hpp>
 #include <renderer/RendererTexture.hpp>
 #include <renderer/gl/OpenGL.hpp>
+
+#include <screencopy/ScreencopyFormat.hpp>
+#include <screencopy/WaylandScreencopyFrame.hpp>
 
 #include "../tricks/Tricks.hpp"
 
@@ -86,7 +92,7 @@ class CDMABUFTest : public testing::Test {
     Aquamarine::SDMABUFAttrs m_attrs;
 };
 
-TEST_F(CDMABUFTest, importedTexturesAreUpright) {
+TEST_F(CDMABUFTest, importedTexturesHaveAnUprightSize) {
     if (!makeBuffer({16, 8}))
         GTEST_SKIP() << "Can't make a linear buffer";
 
@@ -100,4 +106,79 @@ TEST_F(CDMABUFTest, importedTexturesAreUpright) {
     ASSERT_TRUE(ROTATED);
     EXPECT_EQ(ROTATED->size(), Vector2D(8, 16));
     EXPECT_EQ(ROTATED->fitMode(), IMAGE_FIT_MODE_COVER);
+}
+
+TEST_F(CDMABUFTest, texturesReadBackAsRGBA) {
+    if (!makeBuffer({16, 8}))
+        GTEST_SKIP() << "Can't make a linear buffer";
+
+    const auto TEX = g_renderer->importTexture({.attrs = m_attrs});
+    if (!TEX)
+        GTEST_SKIP() << "Can't import a linear buffer";
+
+    const auto PIXELS = g_renderer->readTexture(TEX, {3, 2, 5, 4});
+    ASSERT_EQ(PIXELS.size(), 5 * 4 * 4);
+
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 5; ++x) {
+            SCOPED_TRACE(::testing::Message() << x << ", " << y);
+
+            // the X is garbage, but has to be opaque
+            const std::array<uint8_t, 4> EXPECTED = {sc<uint8_t>((x + 3) * 10), sc<uint8_t>((y + 2) * 10), 200, 255};
+            EXPECT_TRUE(std::ranges::equal(std::span{PIXELS}.subspan(((y * 5) + x) * 4, 4), EXPECTED));
+        }
+    }
+}
+
+TEST_F(CDMABUFTest, screencopyFramesOutliveThePlatform) {
+    Aquamarine::SBackendImplementationOptions implementation;
+    implementation.backendType = Aquamarine::eBackendType::AQ_BACKEND_NULL;
+
+    auto aqBackend        = Aquamarine::CBackend::create({implementation}, Aquamarine::SBackendOptions{});
+    auto platform         = makeUnique<CWaylandPlatform>();
+    platform->m_allocator = Aquamarine::CGBMAllocator::create(m_fd.duplicate().take(), aqBackend);
+    if (!platform->m_allocator)
+        GTEST_SKIP() << "No gbm allocator";
+
+    const auto FORMAT = Screencopy::pickFormat({{.drmFormat = DRM_FORMAT_XRGB8888, .modifiers = g_renderer->importableModifiers(DRM_FORMAT_XRGB8888)}},
+                                               [](uint32_t drmFormat) { return g_renderer->importableModifiers(drmFormat); });
+    if (!FORMAT)
+        GTEST_SKIP() << "No explicit modifiers";
+
+    auto buffer = platform->allocateCaptureBuffer({64, 32}, *FORMAT);
+    ASSERT_TRUE(buffer);
+    EXPECT_TRUE(std::ranges::contains(FORMAT->modifiers, buffer->dmabuf().modifier));
+
+    const auto FRAME = makeShared<CWaylandScreencopyFrame>(buffer, platform->m_allocator, HYPRUTILS_TRANSFORM_90);
+    buffer.reset();
+    platform.reset();
+    aqBackend.reset();
+
+    EXPECT_EQ(FRAME->size(), Vector2D(32, 64));
+
+    const auto ALL = FRAME->readPixels();
+    ASSERT_TRUE(ALL);
+    EXPECT_EQ(ALL->size, Vector2D(32, 64));
+    EXPECT_EQ(ALL->data.size(), 32 * 64 * 4);
+
+    const auto CUT_OFF = FRAME->readPixels(CBox{30, 60, 100, 100});
+    ASSERT_TRUE(CUT_OFF);
+    EXPECT_EQ(CUT_OFF->size, Vector2D(2, 4));
+    EXPECT_EQ(CUT_OFF->data.size(), 2 * 4 * 4);
+
+    EXPECT_FALSE(FRAME->readPixels(CBox{32, 0, 10, 10}));
+    EXPECT_FALSE(FRAME->readPixels(CBox{5, 5, 0, 0}));
+
+    g_renderer.reset();
+    g_openGL.reset();
+
+    EXPECT_FALSE(FRAME->readPixels());
+
+    const auto EXPORTED = FRAME->exportDMABUF();
+    ASSERT_TRUE(EXPORTED);
+    EXPECT_EQ(EXPORTED->size, Vector2D(64, 32));
+    EXPECT_EQ(EXPORTED->format, DRM_FORMAT_XRGB8888);
+    EXPECT_EQ(EXPORTED->transform, HYPRUTILS_TRANSFORM_90);
+    ASSERT_FALSE(EXPORTED->planes.empty());
+    EXPECT_TRUE(EXPORTED->planes[0].fd.isValid());
 }
