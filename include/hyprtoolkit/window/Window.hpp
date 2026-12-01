@@ -6,6 +6,7 @@
 
 #include <functional>
 
+#include "../core/CoreMacros.hpp"
 #include "../core/Input.hpp"
 
 namespace Hyprtoolkit {
