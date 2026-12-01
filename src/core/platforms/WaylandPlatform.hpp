@@ -144,13 +144,14 @@ namespace Hyprtoolkit {
             } axisFrame;
 
             struct {
-                bool        entered = false, enabled = false;
-                std::string preeditString;
-                int         preeditBegin = 0, preeditEnd = 0;
-                std::string commitString;
-                size_t      deleteBefore = 0, deleteAfter = 0;
+                bool                  entered = false, enabled = false;
+                Hyprutils::Math::CBox cursorBox;
+                std::string           preeditString;
+                int                   preeditBegin = 0, preeditEnd = 0;
+                std::string           commitString;
+                size_t                deleteBefore = 0, deleteAfter = 0;
 
-                std::string originalString;
+                std::string           originalString;
             } imState;
         } m_waylandState;
 
