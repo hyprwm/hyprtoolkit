@@ -297,7 +297,6 @@ void CEmbeddedSurface::touchCancel(int32_t id, uint32_t timeMs) {
         return;
 
     pointerLeave();
-    m_mouseIsDown = false;
     m_primaryTouch.reset();
 }
 

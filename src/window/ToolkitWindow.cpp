@@ -381,6 +381,9 @@ void IToolkitWindow::mouseAxis(const Input::SAxisEvent& ev) {
 }
 
 void IToolkitWindow::mouseLeave() {
+    // the release might never reach us
+    m_mouseIsDown = false;
+
     m_mainHoverElement.reset();
     m_hoveredElements.clear();
     updateTooltipTarget(nullptr);

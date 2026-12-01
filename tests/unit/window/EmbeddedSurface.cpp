@@ -503,6 +503,33 @@ TEST_F(CEmbeddedSurfaceTest, alwaysHoverLeavesBeforeEntering) {
     }
 }
 
+TEST_F(CEmbeddedSurfaceTest, leavingWithAButtonHeldDoesNotLockHover) {
+    std::vector<std::string> log;
+
+    const auto               first  = CEmbeddedTestElement::create();
+    const auto               second = CEmbeddedTestElement::create();
+    first->setReceivesMouse(true);
+    second->setReceivesMouse(true);
+    first->setMouseButton([&log](Input::eMouseButton, bool down) { log.emplace_back(down ? "first down" : "first up"); });
+    second->setMouseButton([&log](Input::eMouseButton, bool down) { log.emplace_back(down ? "second down" : "second up"); });
+    first->reposition({10, 10, 20, 20});
+    second->reposition({50, 10, 20, 20});
+    m_surface->rootElement()->addChild(first);
+    m_surface->rootElement()->addChild(second);
+
+    // the release goes elsewhere, e.g. to a drag
+    m_surface->pointerEnter({15, 15});
+    m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+    m_surface->pointerLeave();
+
+    m_surface->pointerEnter({15, 15});
+    m_surface->pointerMotion({55, 15});
+    m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+    m_surface->pointerButton(Input::MOUSE_BUTTON_LEFT, false);
+
+    EXPECT_EQ(log, (std::vector<std::string>{"first down", "second down", "second up"}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, windowSeesMouseButtonsWhateverIsHovered) {
     using SButton = std::pair<Input::eMouseButton, bool>;
 
