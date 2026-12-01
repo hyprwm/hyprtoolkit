@@ -99,7 +99,8 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
 }
 
 void CScrollAreaElement::init() {
-    m_impl->inner = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    // auto, so that content changes reposition us as well: the max scroll and the scrollbars depend on it
+    m_impl->inner = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1.F, 1.F}})->commence();
     // the scroll offset rides on the inner layer's own position (an absolute offset), not a
     // one-shot pass over its children. so any reposition of inner, including a bare one the
     // window does when a content child schedules a reflow, keeps the content scrolled instead

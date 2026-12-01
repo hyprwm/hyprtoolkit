@@ -5,6 +5,7 @@
 #include "element/Element.hpp"
 #include "hyprtoolkit/element/Textbox.hpp"
 #include "hyprtoolkit/element/ScrollArea.hpp"
+#include "hyprtoolkit/element/ColumnLayout.hpp"
 #include "hyprtoolkit/element/Null.hpp"
 #include "hyprtoolkit/element/RowLayout.hpp"
 #include "window/EmbeddedSurface.hpp"
@@ -943,6 +944,30 @@ TEST_F(CEmbeddedSurfaceTest, scrollAreaLayoutSettles) {
 
     m_surface->onPreRender();
     EXPECT_FLOAT_EQ(content->impl->position.y, -50.F);
+    EXPECT_TRUE(m_surface->m_needsReposition.empty());
+}
+
+// regression: a content change only laid out the content, so the max scroll stayed what it was.
+TEST_F(CEmbeddedSurfaceTest, scrollAreaFollowsGrowingContent) {
+    Tests::Tricks::createBackendSupport();
+    m_surface->resize({200, 100}, {200, 100}, 1.F);
+
+    auto scroll = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto column = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    scroll->addChild(column);
+    m_surface->rootElement()->addChild(scroll);
+
+    const auto addRow = [&column] { column->addChild(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {50, 80}})->commence()); };
+
+    addRow();
+    addRow();
+    m_surface->onPreRender();
+    EXPECT_EQ(scroll->getMaxScroll(), Vector2D(0, 60));
+    ASSERT_TRUE(m_surface->m_needsReposition.empty());
+
+    addRow();
+    m_surface->onPreRender();
+    EXPECT_EQ(scroll->getMaxScroll(), Vector2D(0, 140));
     EXPECT_TRUE(m_surface->m_needsReposition.empty());
 }
 
