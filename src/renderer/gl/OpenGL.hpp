@@ -31,22 +31,25 @@ namespace Hyprtoolkit {
         COpenGLRenderer();
         virtual ~COpenGLRenderer();
 
-        virtual void                 beginRendering(SP<IToolkitWindow> window, SP<Aquamarine::IBuffer> buf);
-        virtual void                 beginRenderingExternal(SP<IToolkitWindow> window, uint32_t bufferAge);
-        virtual void                 render(bool ignoreSync);
-        virtual void                 endRendering();
-        virtual void                 renderRectangle(const SRectangleRenderData& data);
-        virtual SP<IRendererTexture> uploadTexture(const STextureData& data);
-        virtual void                 renderTexture(const STextureRenderData& data);
-        virtual void                 renderBorder(const SBorderRenderData& data);
-        virtual void                 renderPolygon(const SPolygonRenderData& data);
-        virtual void                 renderLine(const SLineRenderData& data);
-        virtual SP<CSyncTimeline>    exportSync(SP<Aquamarine::IBuffer> buf);
-        virtual void                 signalRenderPoint(SP<CSyncTimeline> timeline);
+        virtual void                  beginRendering(SP<IToolkitWindow> window, SP<Aquamarine::IBuffer> buf);
+        virtual void                  beginRenderingExternal(SP<IToolkitWindow> window, uint32_t bufferAge);
+        virtual void                  render(bool ignoreSync);
+        virtual void                  endRendering();
+        virtual void                  renderRectangle(const SRectangleRenderData& data);
+        virtual SP<IRendererTexture>  uploadTexture(const STextureData& data);
+        virtual SP<IRendererTexture>  importTexture(const SImportData& data);
+        virtual void                  renderTexture(const STextureRenderData& data);
+        virtual void                  renderBorder(const SBorderRenderData& data);
+        virtual void                  renderPolygon(const SPolygonRenderData& data);
+        virtual void                  renderLine(const SLineRenderData& data);
+        virtual SP<CSyncTimeline>     exportSync(SP<Aquamarine::IBuffer> buf);
+        virtual void                  signalRenderPoint(SP<CSyncTimeline> timeline);
 
-        virtual bool                 explicitSyncSupported();
+        virtual bool                  explicitSyncSupported();
 
-        virtual int                  getMaxTextureSize();
+        virtual int                   getMaxTextureSize();
+
+        virtual std::vector<uint64_t> importableModifiers(uint32_t drmFormat);
 
       private:
         CBox                           logicalToGL(const CBox& box, bool transform = true);

@@ -5,6 +5,7 @@
 #include "../../core/InternalBackend.hpp"
 #include "../../core/BackendContext.hpp"
 #include "../../element/Element.hpp"
+#include "../../helpers/Transform.hpp"
 #include "../sync/SyncTimeline.hpp"
 #include "./shaders/Shaders.hpp"
 #include "GLTexture.hpp"
@@ -1045,6 +1046,63 @@ SP<IRendererTexture> COpenGLRenderer::uploadTexture(const STextureData& data) {
     return TEX;
 }
 
+SP<IRendererTexture> COpenGLRenderer::importTexture(const SImportData& data) {
+    // the embedder's context, we don't know what it can do
+    if (m_borrowedContext)
+        return nullptr;
+
+    makeEGLCurrent();
+
+    const auto IMAGE = createEGLImage(data.attrs);
+    if (IMAGE == EGL_NO_IMAGE_KHR)
+        return nullptr;
+
+    const auto TEX = makeShared<CGLTexture>();
+    registerTexture(TEX);
+    TEX->m_fitMode   = data.fitMode;
+    TEX->m_transform = data.transform;
+    TEX->m_size      = Transform::transformedSize(data.attrs.size, data.transform);
+
+    TEX->allocate();
+    TEX->bind();
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    m_proc.glEGLImageTargetTexture2DOES(TEX->m_target, IMAGE);
+    glBindTexture(TEX->m_target, 0);
+
+    // the texture keeps the storage alive
+    m_proc.eglDestroyImageKHR(m_eglDisplay, IMAGE);
+
+    return TEX;
+}
+
+std::vector<uint64_t> COpenGLRenderer::importableModifiers(uint32_t drmFormat) {
+    if (m_borrowedContext || !m_exts.EXT_image_dma_buf_import_modifiers)
+        return {};
+
+    EGLint count = 0;
+    if (!m_proc.eglQueryDmaBufModifiersEXT(m_eglDisplay, drmFormat, 0, nullptr, nullptr, &count) || count <= 0)
+        return {};
+
+    std::vector<EGLuint64KHR> modifiers(count);
+    std::vector<EGLBoolean>   externalOnly(count);
+    if (!m_proc.eglQueryDmaBufModifiersEXT(m_eglDisplay, drmFormat, count, modifiers.data(), externalOnly.data(), &count))
+        return {};
+
+    std::vector<uint64_t> result;
+    for (EGLint i = 0; i < count; ++i) {
+        // these can't be a GL_TEXTURE_2D
+        if (externalOnly[i])
+            continue;
+
+        result.emplace_back(modifiers[i]);
+    }
+
+    return result;
+}
+
 static CBox containImage(const CBox& requested, const Vector2D& imageSize) {
     const auto SOURCE_ASPECT_RATIO = requested.w / requested.h;
     const auto IMAGE_ASPECT_RATIO  = imageSize.x / imageSize.y;
@@ -1191,6 +1249,9 @@ void COpenGLRenderer::renderTexture(const STextureRenderData& data) {
         glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_T, GL_REPEAT);
     }
+
+    if (tex->m_transform != HYPRUTILS_TRANSFORM_NORMAL)
+        texVerts = Transform::texcoordsToBuffer(texVerts, tex->m_transform);
 
     std::array<float, 16> vertices;
     std::ranges::copy(fullVerts, vertices.begin());
