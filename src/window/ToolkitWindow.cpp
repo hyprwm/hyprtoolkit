@@ -150,7 +150,10 @@ bool IToolkitWindow::reachable(const WP<IElement>& el) const {
 }
 
 void IToolkitWindow::scheduleReposition(WP<IElement> e) {
-    m_needsReposition.emplace_back(e);
+    // these can pile up, as we might not render for a while
+    if (!std::ranges::contains(m_needsReposition, e))
+        m_needsReposition.emplace_back(e);
+
     scheduleFrame();
 }
 

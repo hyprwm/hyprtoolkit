@@ -875,6 +875,28 @@ TEST_F(CEmbeddedSurfaceTest, repositionScheduledDuringPreRenderIsKept) {
     EXPECT_FALSE(m_surface->m_needsReposition.empty());
 }
 
+TEST_F(CEmbeddedSurfaceTest, repositionsAreCoalesced) {
+    const auto first  = CEmbeddedTestElement::create();
+    const auto second = CEmbeddedTestElement::create();
+    m_surface->rootElement()->addChild(first);
+    m_surface->rootElement()->addChild(second);
+
+    m_surface->m_needsReposition.clear();
+
+    // nothing drains these until the next render, which might be a long time away
+    for (size_t i = 0; i < 100; ++i) {
+        m_surface->scheduleReposition(first);
+        m_surface->scheduleReposition(second);
+    }
+
+    EXPECT_EQ(m_surface->m_needsReposition, (std::vector<WP<IElement>>{first, second}));
+
+    // it still has to ask for a frame
+    m_surface->m_needsFrame = false;
+    m_surface->scheduleReposition(first);
+    EXPECT_TRUE(m_surface->m_needsFrame);
+}
+
 // regression: laying out a scroll area used to schedule another reposition of it, so a window
 // with one never went idle.
 TEST_F(CEmbeddedSurfaceTest, scrollAreaLayoutSettles) {
