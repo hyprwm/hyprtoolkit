@@ -14,8 +14,12 @@
 #include "../../window/WaylandLayer.hpp"
 #include "../../window/WaylandLockSurface.hpp"
 #include "../../output/WaylandOutput.hpp"
+#include "../../screencopy/WaylandScreencopySession.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
 #include "../../Macros.hpp"
+
+#include <aquamarine/allocator/Swapchain.hpp>
+#include <aquamarine/backend/Null.hpp>
 
 #include <xf86drm.h>
 #include <csignal>
@@ -139,6 +143,10 @@ bool CWaylandPlatform::attempt() {
             m_waylandState.dataDeviceManager = makeShared<CCWlDataDeviceManager>(BIND(&wl_data_device_manager_interface, 3));
         } else if (NAME == zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) {
             m_waylandState.shortcutsInhibitMgr = makeShared<CCZwpKeyboardShortcutsInhibitManagerV1>(BIND(&zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1));
+        } else if (NAME == ext_output_image_capture_source_manager_v1_interface.name) {
+            m_waylandState.captureSourceMgr = makeShared<CCExtOutputImageCaptureSourceManagerV1>(BIND(&ext_output_image_capture_source_manager_v1_interface, 1));
+        } else if (NAME == ext_image_copy_capture_manager_v1_interface.name) {
+            m_waylandState.copyCaptureMgr = makeShared<CCExtImageCopyCaptureManagerV1>(BIND(&ext_image_copy_capture_manager_v1_interface, 1));
         }
     });
     m_waylandState.registry->setGlobalRemove([this](CCWlRegistry* r, uint32_t id) {
@@ -210,6 +218,11 @@ void CWaylandPlatform::releaseProxies() {
     if (const auto lock = m_sessionLockState.lock()) {
         release(lock->m_lockSurfaces);
         lock->m_lock.reset();
+    }
+
+    for (const auto& s : m_screencopySessions) {
+        if (const auto session = s.lock())
+            session->releaseWayland();
     }
 
     for (const auto& o : m_outputs) {
@@ -1045,4 +1058,58 @@ SP<CWaylandSessionLockState> CWaylandPlatform::aquireSessionLock() {
     m_sessionLockState = sessionLock;
 
     return sessionLock;
+}
+
+std::expected<SP<IScreencopySession>, eScreencopyError> CWaylandPlatform::createScreencopySession(const SP<IOutput>& output, const SScreencopyOptions& options) {
+    if (!m_waylandState.captureSourceMgr || !m_waylandState.copyCaptureMgr || !m_allocator) {
+        g_logger->log(HT_LOG_ERROR, "No screencopy support. Does your compositor support ext-image-copy-capture?");
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
+    }
+
+    // the app might be holding on to a removed one
+    const auto OUTPUT = output ? outputForHandle(output->handle()).lock() : nullptr;
+    if (!OUTPUT)
+        return std::unexpected(SCREENCOPY_ERROR_FAILED);
+
+    const auto SOURCE = makeShared<CCExtImageCaptureSourceV1>(m_waylandState.captureSourceMgr->sendCreateSource(OUTPUT->m_wlOutput->resource()));
+    const auto FLAGS  = options.cursor ? EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS : sc<extImageCopyCaptureManagerV1Options>(0);
+    const auto SESSION =
+        CWaylandScreencopySession::create(SOURCE, makeShared<CCExtImageCopyCaptureSessionV1>(m_waylandState.copyCaptureMgr->sendCreateSession(SOURCE->resource(), FLAGS)));
+
+    std::erase_if(m_screencopySessions, [](const auto& s) { return !s; });
+    m_screencopySessions.emplace_back(SESSION);
+
+    return SESSION;
+}
+
+SP<Aquamarine::IBuffer> CWaylandPlatform::allocateCaptureBuffer(const Vector2D& size, const Aquamarine::SDRMFormat& format) {
+    if (!m_captureAqBackend) {
+        Aquamarine::SBackendOptions options{};
+        options.logConnection = g_logger->m_aqLoggerConnection;
+
+        Aquamarine::SBackendImplementationOptions implementation;
+        implementation.backendType = Aquamarine::eBackendType::AQ_BACKEND_NULL;
+
+        m_captureAqBackend = Aquamarine::CBackend::create({implementation}, options);
+    }
+
+    const auto IMPL = m_captureAqBackend->getImplementations().at(0);
+    reinterpretPointerCast<Aquamarine::CNullBackend>(IMPL)->setFormats({format});
+
+    const auto SWAPCHAIN = Aquamarine::CSwapchain::create(m_allocator, IMPL);
+    if (!SWAPCHAIN->reconfigure({.length = 1, .size = size, .format = format.drmFormat}))
+        return nullptr;
+
+    return SWAPCHAIN->next(nullptr);
+}
+
+bool CWaylandPlatform::isOurDevice(dev_t device) const {
+    drmDevice *ours = nullptr, *other = nullptr;
+
+    const bool EQUAL = drmGetDevice2(m_drmState.fd, 0, &ours) == 0 && drmGetDeviceFromDevId(device, 0, &other) == 0 && drmDevicesEqual(ours, other);
+
+    drmFreeDevice(&ours);
+    drmFreeDevice(&other);
+
+    return EQUAL;
 }

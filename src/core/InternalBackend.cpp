@@ -3,6 +3,7 @@
 #include <hyprtoolkit/core/Timer.hpp>
 
 #include "BackendContext.hpp"
+#include "platforms/WaylandPlatform.hpp"
 #include "../helpers/Env.hpp"
 
 #include <print>
@@ -22,6 +23,13 @@ SP<IClipboard> IBackend::clipboard() {
         return nullptr;
 
     return g_backendServices->clipboard;
+}
+
+std::expected<SP<IScreencopySession>, eScreencopyError> IBackend::createScreencopySession(const SP<IOutput>& output, const SScreencopyOptions& options) {
+    if (!g_waylandPlatform)
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
+
+    return g_waylandPlatform->createScreencopySession(output, options);
 }
 
 SP<CRepeatingTimer> IBackend::addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn) {

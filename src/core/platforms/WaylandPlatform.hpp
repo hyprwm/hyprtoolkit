@@ -3,10 +3,12 @@
 #include <hyprtoolkit/types/PointerShape.hpp>
 #include <hyprtoolkit/core/Input.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/core/Screencopy.hpp>
 #include <hyprtoolkit/core/SessionLock.hpp>
 
 #include "../../helpers/Memory.hpp"
 
+#include <expected>
 #include <vector>
 #include <functional>
 
@@ -26,6 +28,8 @@
 #include <linux-drm-syncobj-v1.hpp>
 #include <ext-session-lock-v1.hpp>
 #include <keyboard-shortcuts-inhibit-unstable-v1.hpp>
+#include <ext-image-capture-source-v1.hpp>
+#include <ext-image-copy-capture-v1.hpp>
 
 #include <aquamarine/allocator/GBM.hpp>
 #include <aquamarine/backend/Misc.hpp>
@@ -38,6 +42,8 @@ namespace Hyprtoolkit {
     class CWaylandLayer;
     class CWaylandOutput;
     class CWaylandSessionLockState;
+    class CWaylandScreencopySession;
+    class IOutput;
 
     class CWaylandPlatform {
       public:
@@ -84,10 +90,18 @@ namespace Hyprtoolkit {
 
         SP<CWaylandSessionLockState> aquireSessionLock();
 
+        // screencopy
+        std::expected<SP<IScreencopySession>, eScreencopyError> createScreencopySession(const SP<IOutput>& output, const SScreencopyOptions& options);
+        SP<Aquamarine::IBuffer>                                 allocateCaptureBuffer(const Hyprutils::Math::Vector2D& size, const Aquamarine::SDRMFormat& format);
+        bool                                                    isOurDevice(dev_t device) const;
+
         // dmabuf formats
         std::vector<Aquamarine::SDRMFormat> m_dmabufFormats;
 
         SP<Aquamarine::CGBMAllocator>       m_allocator;
+
+        // the allocator takes formats from a backend, and captures have different ones than windows
+        SP<Aquamarine::CBackend> m_captureAqBackend;
 
         struct {
             wl_display* display = nullptr;
@@ -113,6 +127,8 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCWpLinuxDrmSyncobjManagerV1>           syncobj;
             Hyprutils::Memory::CSharedPointer<CCExtSessionLockManagerV1>              sessionLock;
             Hyprutils::Memory::CSharedPointer<CCZwpKeyboardShortcutsInhibitManagerV1> shortcutsInhibitMgr;
+            Hyprutils::Memory::CSharedPointer<CCExtOutputImageCaptureSourceManagerV1> captureSourceMgr;
+            Hyprutils::Memory::CSharedPointer<CCExtImageCopyCaptureManagerV1>         copyCaptureMgr;
             Hyprutils::Memory::CSharedPointer<CCWlDataDeviceManager>                  dataDeviceManager;
             Hyprutils::Memory::CSharedPointer<CCWlDataDevice>                         dataDevice;
             std::vector<Hyprutils::Memory::CSharedPointer<CCWlDataOffer>>             pendingOffers;
@@ -175,6 +191,8 @@ namespace Hyprtoolkit {
         uint32_t                     m_lastPointerButtonPressSerial = 0;
 
         WP<CWaylandSessionLockState> m_sessionLockState;
+
+        std::vector<WP<CWaylandScreencopySession>> m_screencopySessions;
     };
 
     inline UP<CWaylandPlatform> g_waylandPlatform;
