@@ -397,7 +397,8 @@ void SScrollAreaImpl::layoutContent() {
 
     // the offset rides on the inner layer's own position, scrollbars carry none and stay pinned to the edge
     const auto layout = [this, &SIZE] {
-        inner->setAbsolutePosition(-data.currentScroll.round());
+        // not setAbsolutePosition, that would schedule another reposition every time we're laid out
+        inner->impl->absoluteOffset = -data.currentScroll.round();
         g_positioner->position(inner, {self->impl->position.pos() + inner->impl->absoluteOffset, {data.scrollX ? 99999999 : SIZE.x, data.scrollY ? 99999999 : SIZE.y}});
     };
 
