@@ -81,3 +81,21 @@ Hyprutils::Math::Vector2D CWaylandOutput::pixelSize() {
 
     return m_configuration.size;
 }
+
+Hyprutils::Math::CBox CWaylandOutput::logicalBox() {
+    return m_configuration.logicalBox;
+}
+
+void CWaylandOutput::initXdgOutput(SP<CCZxdgOutputManagerV1> manager) {
+    m_xdgOutput = makeShared<CCZxdgOutputV1>(manager->sendGetXdgOutput(m_wlOutput->resource()));
+
+    m_xdgOutput->setLogicalPosition([this](CCZxdgOutputV1* r, int32_t x, int32_t y) {
+        m_configuration.logicalBox.x = x;
+        m_configuration.logicalBox.y = y;
+    });
+
+    m_xdgOutput->setLogicalSize([this](CCZxdgOutputV1* r, int32_t width, int32_t height) {
+        m_configuration.logicalBox.w = width;
+        m_configuration.logicalBox.h = height;
+    });
+}
