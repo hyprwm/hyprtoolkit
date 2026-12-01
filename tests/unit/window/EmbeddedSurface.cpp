@@ -6,7 +6,6 @@
 #include "hyprtoolkit/core/Timer.hpp"
 #include "hyprtoolkit/element/Textbox.hpp"
 #include "hyprtoolkit/element/ScrollArea.hpp"
-#include "hyprtoolkit/element/ColumnLayout.hpp"
 #include "hyprtoolkit/element/Null.hpp"
 #include "window/EmbeddedSurface.hpp"
 
@@ -541,15 +540,10 @@ TEST_F(CEmbeddedSurfaceTest, repositionScheduledDuringPreRenderIsKept) {
 
     const auto fixed = [] { return CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 100}})->commence(); };
 
-    auto       scroll  = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
-    auto       content = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
-    for (int i = 0; i < 10; ++i) {
-        content->addChild(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {50, 30}})->commence());
-    }
-    scroll->addChild(content);
-    auto scrollHolder = fixed();
-    scrollHolder->addChild(scroll);
-    m_surface->rootElement()->addChild(scrollHolder);
+    auto       scheduler       = fixed();
+    auto       schedulerHolder = fixed();
+    schedulerHolder->addChild(scheduler);
+    m_surface->rootElement()->addChild(schedulerHolder);
 
     auto leaf       = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence();
     auto leafHolder = fixed();
@@ -559,16 +553,40 @@ TEST_F(CEmbeddedSurfaceTest, repositionScheduledDuringPreRenderIsKept) {
     m_surface->onPreRender();
     m_surface->onPreRender();
 
+    scheduler->setRepositioned([this, &scheduler] { m_surface->scheduleReposition(scheduler); });
+
     m_surface->m_needsReposition.clear();
     m_surface->m_needsReposition.shrink_to_fit();
     m_surface->m_needsReposition.reserve(2);
-    m_surface->scheduleReposition(scroll);
+    m_surface->scheduleReposition(scheduler);
     m_surface->scheduleReposition(leaf);
     ASSERT_EQ(m_surface->m_needsReposition.size(), m_surface->m_needsReposition.capacity());
 
     m_surface->onPreRender();
 
     EXPECT_FALSE(m_surface->m_needsReposition.empty());
+}
+
+// regression: laying out a scroll area used to schedule another reposition of it, so a window
+// with one never went idle.
+TEST_F(CEmbeddedSurfaceTest, scrollAreaLayoutSettles) {
+    Tests::Tricks::createBackendSupport();
+    m_surface->resize({200, 100}, {200, 100}, 1.F);
+
+    auto scroll  = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {50, 300}})->commence();
+    scroll->addChild(content);
+    m_surface->rootElement()->addChild(scroll);
+
+    m_surface->onPreRender();
+    EXPECT_TRUE(m_surface->m_needsReposition.empty());
+
+    scroll->setScroll({0.F, 50.F});
+    ASSERT_FALSE(m_surface->m_needsReposition.empty());
+
+    m_surface->onPreRender();
+    EXPECT_FLOAT_EQ(content->impl->position.y, -50.F);
+    EXPECT_TRUE(m_surface->m_needsReposition.empty());
 }
 
 TEST_F(CEmbeddedSurfaceTest, clearingChildrenSchedulesReposition) {
