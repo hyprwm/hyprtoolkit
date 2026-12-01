@@ -5,6 +5,7 @@
 #include <hyprtoolkit/types/CornerRadii.hpp>
 #include <hyprtoolkit/types/ImageTypes.hpp>
 #include <hyprutils/math/Box.hpp>
+#include <hyprutils/math/Misc.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <hyprgraphics/resource/resources/AsyncResource.hpp>
 #include <aquamarine/buffer/Buffer.hpp>
@@ -35,6 +36,12 @@ namespace Hyprtoolkit {
         struct STextureData {
             ASP<Hyprgraphics::IAsyncResource> resource;
             eImageFitMode                     fitMode = IMAGE_FIT_MODE_STRETCH;
+        };
+
+        struct SImportData {
+            Aquamarine::SDMABUFAttrs attrs;
+            eImageFitMode            fitMode   = IMAGE_FIT_MODE_STRETCH;
+            eTransform               transform = HYPRUTILS_TRANSFORM_NORMAL; // of the buffer, undone when rendering
         };
 
         struct STextureRenderData {
@@ -72,6 +79,7 @@ namespace Hyprtoolkit {
         virtual void                 endRendering()                                                         = 0;
         virtual void                 renderRectangle(const SRectangleRenderData& data)                      = 0;
         virtual SP<IRendererTexture> uploadTexture(const STextureData& data)                                = 0;
+        virtual SP<IRendererTexture> importTexture(const SImportData& data)                                 = 0; // null if it can't be
         virtual void                 renderTexture(const STextureRenderData& data)                          = 0;
         virtual void                 renderBorder(const SBorderRenderData& data)                            = 0;
         virtual void                 renderPolygon(const SPolygonRenderData& data)                          = 0;
@@ -83,6 +91,9 @@ namespace Hyprtoolkit {
         virtual bool                 explicitSyncSupported() = 0;
 
         virtual int                  getMaxTextureSize() = 0;
+
+        // explicit modifiers that importTexture() takes for the format
+        virtual std::vector<uint64_t> importableModifiers(uint32_t drmFormat) = 0;
     };
 
     inline SP<IRenderer> g_renderer;
