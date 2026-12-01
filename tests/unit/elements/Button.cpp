@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <hyprtoolkit/element/Button.hpp>
+#include <hyprtoolkit/element/Null.hpp>
 
 #include "../tricks/Tricks.hpp"
 #include "element/Element.hpp"
@@ -24,4 +25,18 @@ TEST(Element, buttonRebuildAppliesLabelLayout) {
     EXPECT_GT(after->y, before->y);
     EXPECT_TRUE(label->impl->positionFlags & IElement::HT_POSITION_FLAG_RIGHT);
     EXPECT_TRUE(label->impl->positionFlags & IElement::HT_POSITION_FLAG_VCENTER);
+}
+
+TEST(Element, buttonIsHiddenWithItsParent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto parent = CNullBuilder::begin()->commence();
+    const auto button = CButtonBuilder::begin()->commence();
+    parent->addChild(button);
+
+    const auto label = button->impl->children.at(0)->impl->children.at(0);
+    EXPECT_TRUE(label->impl->shown());
+
+    parent->setVisible(false);
+    EXPECT_FALSE(label->impl->shown());
 }
