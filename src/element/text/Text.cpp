@@ -235,10 +235,12 @@ std::optional<Vector2D> CTextElement::preferredSize(const Hyprutils::Math::Vecto
     else
         pango_layout_set_height(LAYOUT, -1);
 
+    // not in pixels, that includes where the text is aligned to when rounding
     PangoRectangle ink, logical;
-    pango_layout_get_pixel_extents(LAYOUT, &ink, &logical);
+    pango_layout_get_extents(LAYOUT, &ink, &logical);
 
-    auto result = Vector2D{std::ceil(logical.width / m_impl->lastScale), std::ceil(logical.height / m_impl->lastScale)} + Vector2D(impl->margin * 2, impl->margin * 2);
+    const auto PIXELS = Vector2D{PANGO_PIXELS_CEIL(logical.width), PANGO_PIXELS_CEIL(logical.height)};
+    auto       result = Vector2D{std::ceil(PIXELS.x / m_impl->lastScale), std::ceil(PIXELS.y / m_impl->lastScale)} + Vector2D(impl->margin * 2, impl->margin * 2);
     if (s.x == -1)
         s.x = result.x;
     if (s.y == -1)

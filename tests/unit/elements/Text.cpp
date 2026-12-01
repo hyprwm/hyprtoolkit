@@ -120,6 +120,26 @@ TEST(Element, textPreferredSize) {
     text.reset();
 }
 
+TEST(Element, textPreferredSizeIgnoresTheAlignment) {
+    Tests::Tricks::createBackendSupport();
+
+    for (const auto& align : {HT_FONT_ALIGN_LEFT, HT_FONT_ALIGN_CENTER, HT_FONT_ALIGN_RIGHT}) {
+        for (const auto& scale : {1.F, 1.25F, 1.5F}) {
+            auto text               = CTextBuilder::begin()->text("Hello World")->align(align)->noEllipsize(true)->commence();
+            text->m_impl->lastScale = scale;
+            text->m_impl->setPangoFont();
+
+            const auto NATURAL_SIZE = text->preferredSize({0, 0});
+            ASSERT_TRUE(NATURAL_SIZE.has_value());
+
+            // where it's aligned to can be in the middle of a pixel
+            for (double extra = 0; extra < 20; ++extra) {
+                EXPECT_EQ(text->preferredSize(*NATURAL_SIZE + Vector2D{extra, 0.0}), NATURAL_SIZE) << "align " << (int)align << ", scale " << scale << ", extra " << extra;
+            }
+        }
+    }
+}
+
 TEST(Element, textGrowsAgainstNeighbor) {
     Tests::Tricks::createBackendSupport();
 
