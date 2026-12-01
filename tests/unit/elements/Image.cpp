@@ -8,6 +8,7 @@
 #include "core/BackendContext.hpp"
 
 using namespace Hyprtoolkit;
+using namespace Hyprutils::Math;
 
 class CDummyIcon final : public ISystemIconDescription {
   public:
@@ -17,6 +18,21 @@ class CDummyIcon final : public ISystemIconDescription {
 
     bool scalable() override {
         return true;
+    }
+};
+
+class CDummyFrame final : public IScreencopyFrame {
+  public:
+    Vector2D size() override {
+        return {};
+    }
+
+    std::expected<SDMABUF, eScreencopyError> exportDMABUF() override {
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
+    }
+
+    std::expected<SPixelBuffer, eScreencopyError> readPixels(const std::optional<CBox>& region) override {
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
     }
 };
 
@@ -53,6 +69,25 @@ TEST(Element, imageSourcesAreExclusive) {
     EXPECT_TRUE(data.data.empty());
     EXPECT_TRUE(data.path.empty());
     EXPECT_EQ(data.icon, icon);
+
+    const auto frame = makeShared<CDummyFrame>();
+
+    data.setScreencopy(frame);
+    EXPECT_TRUE(data.data.empty());
+    EXPECT_TRUE(data.path.empty());
+    EXPECT_FALSE(data.icon);
+    EXPECT_EQ(data.screencopy, frame);
+
+    data.setPath("image.png");
+    EXPECT_FALSE(data.screencopy);
+
+    data.setScreencopy(frame);
+    data.setIcon(icon);
+    EXPECT_FALSE(data.screencopy);
+
+    data.setScreencopy(frame);
+    data.setData({1, 2, 3});
+    EXPECT_FALSE(data.screencopy);
 }
 
 TEST(Element, imageCacheEntryReportsFailure) {

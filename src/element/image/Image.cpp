@@ -9,6 +9,7 @@
 #include "../../resource/AsyncCallback.hpp"
 #include "../../resource/assetCache/AssetCache.hpp"
 #include "../../renderer/RendererTexture.hpp"
+#include "../../screencopy/WaylandScreencopyFrame.hpp"
 
 #include "../Element.hpp"
 
@@ -65,6 +66,11 @@ void CImageElement::renderTex() {
     if (m_impl->cacheEntry && m_impl->cacheEntry->tex())
         m_impl->oldCacheEntry = m_impl->cacheEntry;
     m_impl->cacheEntry.reset();
+
+    if (m_impl->data.screencopy) {
+        m_impl->loadScreencopy();
+        return;
+    }
 
     const auto CACHE_STR = m_impl->getCacheString();
 
@@ -171,6 +177,20 @@ void SImageImpl::postImageLoad(const SP<SImageLoadRequest>& request) {
 
     if (CURRENT)
         postImageScheduleRecalc();
+}
+
+void SImageImpl::loadScreencopy() {
+    const auto FRAME = dynamicPointerCast<CWaylandScreencopyFrame>(data.screencopy);
+    const auto TEX   = FRAME ? FRAME->texture(data.fitMode) : nullptr;
+
+    if (TEX)
+        cacheEntry = makeShared<Asset::CAssetCacheEntry>("screencopy", TEX);
+    else
+        g_logger->log(HT_LOG_ERROR, "Image: failed loading, couldn't import a screencopy frame");
+
+    failed = !TEX;
+    oldCacheEntry.reset();
+    postImageScheduleRecalc();
 }
 
 void SImageImpl::postImageScheduleRecalc() {

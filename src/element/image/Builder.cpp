@@ -6,18 +6,28 @@ void SImageData::setPath(std::string&& value) {
     path = std::move(value);
     icon.reset();
     data.clear();
+    screencopy.reset();
 }
 
 void SImageData::setIcon(const SP<ISystemIconDescription>& value) {
     path.clear();
     icon = value;
     data.clear();
+    screencopy.reset();
 }
 
 void SImageData::setData(std::vector<uint8_t>&& value) {
     path.clear();
     icon.reset();
     data = std::move(value);
+    screencopy.reset();
+}
+
+void SImageData::setScreencopy(const SP<IScreencopyFrame>& value) {
+    path.clear();
+    icon.reset();
+    data.clear();
+    screencopy = value;
 }
 
 SP<CImageBuilder> CImageBuilder::begin() {
@@ -63,6 +73,11 @@ SP<CImageBuilder> CImageBuilder::icon(const SP<ISystemIconDescription>& x) {
 
 SP<CImageBuilder> CImageBuilder::data(std::vector<uint8_t>&& x) {
     m_data->setData(std::move(x));
+    return m_self.lock();
+}
+
+SP<CImageBuilder> CImageBuilder::screencopy(const SP<IScreencopyFrame>& x) {
+    m_data->setScreencopy(x);
     return m_self.lock();
 }
 
