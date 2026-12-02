@@ -29,6 +29,7 @@
 #include <linux-drm-syncobj-v1.hpp>
 #include <ext-session-lock-v1.hpp>
 #include <keyboard-shortcuts-inhibit-unstable-v1.hpp>
+#include <xdg-decoration-unstable-v1.hpp>
 #include <ext-image-capture-source-v1.hpp>
 #include <ext-image-copy-capture-v1.hpp>
 
@@ -128,6 +129,7 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCWpLinuxDrmSyncobjManagerV1>           syncobj;
             Hyprutils::Memory::CSharedPointer<CCExtSessionLockManagerV1>              sessionLock;
             Hyprutils::Memory::CSharedPointer<CCZwpKeyboardShortcutsInhibitManagerV1> shortcutsInhibitMgr;
+            Hyprutils::Memory::CSharedPointer<CCZxdgDecorationManagerV1>              xdgDecorationMgr;
             Hyprutils::Memory::CSharedPointer<CCExtOutputImageCaptureSourceManagerV1> captureSourceMgr;
             Hyprutils::Memory::CSharedPointer<CCExtImageCopyCaptureManagerV1>         copyCaptureMgr;
             Hyprutils::Memory::CSharedPointer<CCZxdgOutputManagerV1>                  xdgOutputMgr;
