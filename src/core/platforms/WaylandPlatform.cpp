@@ -153,6 +153,8 @@ bool CWaylandPlatform::attempt() {
             m_waylandState.dataDeviceManager = makeShared<CCWlDataDeviceManager>(BIND(&wl_data_device_manager_interface, 3));
         } else if (NAME == zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) {
             m_waylandState.shortcutsInhibitMgr = makeShared<CCZwpKeyboardShortcutsInhibitManagerV1>(BIND(&zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1));
+        } else if (NAME == zxdg_decoration_manager_v1_interface.name) {
+            m_waylandState.xdgDecorationMgr = makeShared<CCZxdgDecorationManagerV1>(BIND(&zxdg_decoration_manager_v1_interface, 1));
         } else if (NAME == ext_output_image_capture_source_manager_v1_interface.name) {
             m_waylandState.captureSourceMgr = makeShared<CCExtOutputImageCaptureSourceManagerV1>(BIND(&ext_output_image_capture_source_manager_v1_interface, 1));
         } else if (NAME == ext_image_copy_capture_manager_v1_interface.name) {

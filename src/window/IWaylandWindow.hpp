@@ -17,6 +17,7 @@
 #include <text-input-unstable-v3.hpp>
 #include <linux-drm-syncobj-v1.hpp>
 #include <keyboard-shortcuts-inhibit-unstable-v1.hpp>
+#include <xdg-decoration-unstable-v1.hpp>
 
 #include <chrono>
 
@@ -79,6 +80,7 @@ namespace Hyprtoolkit {
             SP<CCZwpKeyboardShortcutsInhibitorV1>   shortcutsInhibitor;
             SP<CCXdgSurface>                        xdgSurface;
             SP<CCXdgToplevel>                       xdgToplevel;
+            SP<CCZxdgToplevelDecorationV1>          xdgDecoration;
             SP<CCWlCallback>                        frameCallback;
             SP<CCWpLinuxDrmSyncobjSurfaceV1>        syncobjSurf;
 
