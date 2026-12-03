@@ -8,6 +8,7 @@
 
 #include "../core/CoreMacros.hpp"
 #include "../core/Input.hpp"
+#include "../core/DragAndDrop.hpp"
 
 namespace Hyprtoolkit {
     class IElement;
@@ -159,6 +160,13 @@ namespace Hyprtoolkit {
 
             // (global) mouse button events, whatever is under the cursor
             Hyprutils::Signal::CSignalT<Input::eMouseButton, bool> mouseButton;
+
+            // (global) drag and drop over this window. These only watch, accepting is up to drop target elements.
+            // to make the whole window a target, make the root element one. Drops come even if nothing accepted
+            Hyprutils::Signal::CSignalT<SDragEvent> dragEnter;
+            Hyprutils::Signal::CSignalT<SDragEvent> dragMotion;
+            Hyprutils::Signal::CSignalT<>           dragLeave;
+            Hyprutils::Signal::CSignalT<SDragEvent> drop;
         } m_events;
 
         Hyprutils::Memory::CSharedPointer<IElement> m_rootElement;

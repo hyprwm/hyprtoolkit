@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprtoolkit/element/Element.hpp>
+#include <hyprtoolkit/core/DragAndDrop.hpp>
 #include <hyprutils/signal/Signal.hpp>
 
 #include <functional>
@@ -35,6 +36,7 @@ namespace Hyprtoolkit {
         float                                                    margin                  = 0;
         bool                                                     userRequestedMouseInput = false;
         bool                                                     userRequestedTouchInput = false;
+        bool                                                     userRequestedDrops      = false;
         std::optional<ePointerShape>                             userPointerShape;
         bool                                                     grouped          = false;
         bool                                                     hasBeenPresented = false;
@@ -74,6 +76,10 @@ namespace Hyprtoolkit {
             Hyprutils::Signal::CSignalT<Input::STouchEvent>        touchCancel;
             Hyprutils::Signal::CSignalT<>                          keyboardEnter;
             Hyprutils::Signal::CSignalT<>                          keyboardLeave;
+            Hyprutils::Signal::CSignalT<SDragEvent>                dragEnter;
+            Hyprutils::Signal::CSignalT<SDragEvent>                dragMotion;
+            Hyprutils::Signal::CSignalT<>                          dragLeave;
+            Hyprutils::Signal::CSignalT<SDragEvent>                drop;
         } m_externalEvents;
 
         struct {
@@ -89,6 +95,10 @@ namespace Hyprtoolkit {
             std::function<void(const Input::STouchEvent&)>        touchUp;
             std::function<void(const Input::STouchEvent&)>        touchCancel;
             std::function<void()>                                 repositioned;
+            std::function<void(const SDragEvent&)>                dragEnter;
+            std::function<void(const SDragEvent&)>                dragMotion;
+            std::function<void()>                                 dragLeave;
+            std::function<void(const SDragEvent&)>                drop;
         } userFns;
 
         //

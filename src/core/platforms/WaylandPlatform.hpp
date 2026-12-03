@@ -61,7 +61,8 @@ namespace Hyprtoolkit {
         void               initShell();
         bool               initDmabuf();
         void               initIM();
-        void               initClipboard();
+        void               initDataDevice();
+        void               onDragLeave();
         void               setCursor(ePointerShape shape);
 
         bool               dispatchEvents();
@@ -199,6 +200,14 @@ namespace Hyprtoolkit {
         WP<CWaylandSessionLockState>               m_sessionLockState;
 
         std::vector<WP<CWaylandScreencopySession>> m_screencopySessions;
+
+        // the drag over one of our surfaces, if any
+        struct {
+            SP<CWaylandDataOffer> offer;
+            WP<IWaylandWindow>    window;
+        } m_drag;
+
+        std::vector<WP<CWaylandDataOffer>> m_dataOffers;
     };
 
     inline UP<CWaylandPlatform> g_waylandPlatform;

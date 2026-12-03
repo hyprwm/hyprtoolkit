@@ -51,6 +51,13 @@ namespace Hyprtoolkit {
         virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      mouseLeave();
 
+        virtual void                      dragEnter(SP<IDragOffer> offer, const Hyprutils::Math::Vector2D& local);
+        virtual void                      dragMotion(const Hyprutils::Math::Vector2D& local);
+        virtual void                      dragLeave();
+        virtual void                      drop();
+        void                              updateDropTarget(const Hyprutils::Math::Vector2D& coords);
+        SP<IElement>                      dropTargetAt(const Hyprutils::Math::Vector2D& coords);
+
         virtual void                      setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn);
         virtual void                      keyboardKey(const Input::SKeyboardKeyEvent& e);
         virtual void                      unfocusKeyboard();
@@ -103,6 +110,13 @@ namespace Hyprtoolkit {
         std::function<ePointerShape()>                       m_pointerFn         = nullptr;
 
         std::vector<WP<IElement>>                            m_needsReposition;
+
+        // the drag over this window, if any
+        struct {
+            SP<IDragOffer>            offer;
+            WP<IElement>              target;
+            Hyprutils::Math::Vector2D pos;
+        } m_drag;
 
         struct {
             SP<IToolkitWindow>    tooltipPopup;

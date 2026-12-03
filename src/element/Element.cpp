@@ -78,6 +78,22 @@ IElement::IElement() {
         if (impl->userFns.touchCancel)
             impl->userFns.touchCancel(event);
     });
+    impl->m_externalEvents.dragEnter.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.dragEnter)
+            impl->userFns.dragEnter(event);
+    });
+    impl->m_externalEvents.dragMotion.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.dragMotion)
+            impl->userFns.dragMotion(event);
+    });
+    impl->m_externalEvents.dragLeave.listenStatic([this]() {
+        if (impl->userFns.dragLeave)
+            impl->userFns.dragLeave();
+    });
+    impl->m_externalEvents.drop.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.drop)
+            impl->userFns.drop(event);
+    });
 }
 
 IElement::~IElement() {
@@ -404,6 +420,26 @@ void IElement::setTouchUp(std::function<void(const Input::STouchEvent&)>&& fn) {
 
 void IElement::setTouchCancel(std::function<void(const Input::STouchEvent&)>&& fn) {
     impl->userFns.touchCancel = std::move(fn);
+}
+
+void IElement::setReceivesDrops(bool x) {
+    impl->userRequestedDrops = x;
+}
+
+void IElement::setDragEnter(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.dragEnter = std::move(fn);
+}
+
+void IElement::setDragMotion(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.dragMotion = std::move(fn);
+}
+
+void IElement::setDragLeave(std::function<void()>&& fn) {
+    impl->userFns.dragLeave = std::move(fn);
+}
+
+void IElement::setDrop(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.drop = std::move(fn);
 }
 
 void IElement::setRepositioned(std::function<void()>&& fn) {

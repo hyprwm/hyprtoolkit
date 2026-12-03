@@ -393,6 +393,89 @@ void IToolkitWindow::mouseLeave() {
     updateTooltipTarget(nullptr);
 }
 
+SP<IElement> IToolkitWindow::dropTargetAt(const Hyprutils::Math::Vector2D& coords) {
+    SP<IElement> target;
+    m_rootElement->impl->breadthfirst([&target, coords](SP<IElement> current) {
+        if (current->impl->userRequestedDrops && hitTest(current, coords))
+            target = current;
+    });
+
+    return target;
+}
+
+void IToolkitWindow::dragEnter(SP<IDragOffer> offer, const Hyprutils::Math::Vector2D& local) {
+    m_drag = {.offer = offer, .pos = local};
+
+    m_events.dragEnter.emit(SDragEvent{.offer = offer, .local = local});
+
+    updateDropTarget(local);
+}
+
+void IToolkitWindow::dragMotion(const Hyprutils::Math::Vector2D& local) {
+    if (!m_drag.offer)
+        return;
+
+    m_drag.pos = local;
+
+    m_events.dragMotion.emit(SDragEvent{.offer = m_drag.offer, .local = local});
+
+    updateDropTarget(local);
+}
+
+void IToolkitWindow::updateDropTarget(const Hyprutils::Math::Vector2D& coords) {
+    // hold refs: handlers can drop the last one
+    const auto OFFER  = m_drag.offer;
+    const auto TARGET = dropTargetAt(coords);
+
+    if (!OFFER)
+        return;
+
+    if (TARGET == m_drag.target) {
+        if (TARGET)
+            TARGET->impl->m_externalEvents.dragMotion.emit(SDragEvent{.offer = OFFER, .local = coords - TARGET->impl->position.pos()});
+        return;
+    }
+
+    if (const auto OLD = m_drag.target.lock())
+        OLD->impl->m_externalEvents.dragLeave.emit();
+
+    // whatever the old target accepted doesn't go for the new one
+    OFFER->accept(std::nullopt);
+    OFFER->setActions(HT_DND_ACTION_NONE, HT_DND_ACTION_NONE);
+
+    m_drag.target = TARGET;
+
+    if (TARGET)
+        TARGET->impl->m_externalEvents.dragEnter.emit(SDragEvent{.offer = OFFER, .local = coords - TARGET->impl->position.pos()});
+}
+
+void IToolkitWindow::dragLeave() {
+    if (!m_drag.offer)
+        return;
+
+    const auto TARGET = m_drag.target.lock();
+    m_drag            = {};
+
+    if (TARGET)
+        TARGET->impl->m_externalEvents.dragLeave.emit();
+
+    m_events.dragLeave.emit();
+}
+
+void IToolkitWindow::drop() {
+    if (!m_drag.offer)
+        return;
+
+    const auto DRAG   = std::exchange(m_drag, {});
+    const auto TARGET = DRAG.target.lock();
+
+    m_events.drop.emit(SDragEvent{.offer = DRAG.offer, .local = DRAG.pos});
+
+    // it might have been removed or hidden since the last motion
+    if (TARGET && reachable(TARGET))
+        TARGET->impl->m_externalEvents.drop.emit(SDragEvent{.offer = DRAG.offer, .local = DRAG.pos - TARGET->impl->position.pos()});
+}
+
 void IToolkitWindow::setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {
     m_keyFilter = std::move(fn);
 }

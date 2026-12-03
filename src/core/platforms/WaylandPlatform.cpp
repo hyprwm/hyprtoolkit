@@ -187,7 +187,7 @@ bool CWaylandPlatform::attempt() {
         initIM();
 
     if (m_waylandState.dataDeviceManager)
-        initClipboard();
+        initDataDevice();
 
     dispatchEvents();
 
@@ -212,6 +212,7 @@ CWaylandPlatform::~CWaylandPlatform() {
         xkb_context_unref(m_waylandState.seatState.xkbContext);
 
     const auto DPY = m_waylandState.display;
+    m_drag         = {};
     m_waylandState = {};
     if (DPY)
         wl_display_disconnect(DPY);
@@ -237,6 +238,12 @@ void CWaylandPlatform::releaseProxies() {
     for (const auto& s : m_screencopySessions) {
         if (const auto session = s.lock())
             session->releaseWayland();
+    }
+
+    // apps can keep drag offers around
+    for (const auto& o : m_dataOffers) {
+        if (const auto offer = o.lock())
+            offer->releaseWayland();
     }
 
     for (const auto& o : m_outputs) {
@@ -613,7 +620,7 @@ void CWaylandPlatform::initShell() {
     m_waylandState.xdg->setPing([](CCXdgWmBase* r, uint32_t serial) { r->sendPong(serial); });
 }
 
-void CWaylandPlatform::initClipboard() {
+void CWaylandPlatform::initDataDevice() {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.seat)
         return;
 
@@ -621,7 +628,55 @@ void CWaylandPlatform::initClipboard() {
 
     m_waylandState.dataDevice = makeShared<CCWlDataDevice>(m_waylandState.dataDeviceManager->sendGetDataDevice(m_waylandState.seat.get()));
 
-    m_waylandState.dataDevice->setDataOffer([this](CCWlDataDevice*, wl_proxy* offer) { m_waylandState.pendingOffers.emplace_back(makeShared<CWaylandDataOffer>(offer)); });
+    m_waylandState.dataDevice->setDataOffer([this](CCWlDataDevice*, wl_proxy* offer) {
+        const auto OFFER = CWaylandDataOffer::create(offer);
+        m_waylandState.pendingOffers.emplace_back(OFFER);
+
+        std::erase_if(m_dataOffers, [](const auto& o) { return !o; });
+        m_dataOffers.emplace_back(OFFER);
+    });
+
+    m_waylandState.dataDevice->setEnter([this](CCWlDataDevice*, uint32_t serial, wl_proxy* surf, wl_fixed_t x, wl_fixed_t y, wl_proxy* offer) {
+        // we never got a leave for the last one
+        onDragLeave();
+
+        auto&      pending = m_waylandState.pendingOffers;
+        const auto IT      = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->m_offer->resource() == offer; });
+
+        // a drag without data, which a client can only start within itself
+        if (IT == pending.end())
+            return;
+
+        const auto OFFER = *IT;
+        pending.erase(IT);
+
+        const auto WINDOW = windowForSurf(surf);
+        if (!WINDOW)
+            return;
+
+        OFFER->m_enterSerial = serial;
+        m_drag               = {.offer = OFFER, .window = WINDOW};
+
+        WINDOW->dragEnter(OFFER, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
+    });
+
+    m_waylandState.dataDevice->setMotion([this](CCWlDataDevice*, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
+        if (const auto WINDOW = m_drag.window.lock())
+            WINDOW->dragMotion({wl_fixed_to_double(x), wl_fixed_to_double(y)});
+    });
+
+    m_waylandState.dataDevice->setLeave([this](CCWlDataDevice*) { onDragLeave(); });
+
+    m_waylandState.dataDevice->setDrop([this](CCWlDataDevice*) {
+        const auto DRAG = std::exchange(m_drag, {});
+        if (!DRAG.offer)
+            return;
+
+        DRAG.offer->m_dropped = true;
+
+        if (const auto WINDOW = DRAG.window.lock())
+            WINDOW->drop();
+    });
 
     m_waylandState.dataDevice->setSelection([this](CCWlDataDevice*, wl_proxy* offer) {
         auto& pending = m_waylandState.pendingOffers;
@@ -634,6 +689,13 @@ void CWaylandPlatform::initClipboard() {
         m_waylandState.currentOffer = IT != pending.end() ? *IT : nullptr;
         pending.clear();
     });
+}
+
+void CWaylandPlatform::onDragLeave() {
+    const auto DRAG = std::exchange(m_drag, {});
+
+    if (const auto WINDOW = DRAG.window.lock())
+        WINDOW->dragLeave();
 }
 
 void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
