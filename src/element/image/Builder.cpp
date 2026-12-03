@@ -52,6 +52,11 @@ Hyprutils::Memory::CSharedPointer<CImageBuilder> CImageBuilder::sync(bool x) {
     return m_self.lock();
 }
 
+SP<CImageBuilder> CImageBuilder::animate(bool x) {
+    m_data->animate = x;
+    return m_self.lock();
+}
+
 SP<CImageBuilder> CImageBuilder::fitMode(eImageFitMode x) {
     m_data->fitMode = x;
     return m_self.lock();

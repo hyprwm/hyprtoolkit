@@ -7,6 +7,7 @@
 #include "../../window/ToolkitWindow.hpp"
 #include "../../system/Icons.hpp"
 #include "../../resource/AsyncCallback.hpp"
+#include "../../resource/AnimatedImage.hpp"
 #include "../../resource/assetCache/AssetCache.hpp"
 #include "../../renderer/RendererTexture.hpp"
 #include "../../screencopy/WaylandScreencopyFrame.hpp"
@@ -58,6 +59,9 @@ void CImageElement::paint() {
         .a        = m_impl->data.a,
         .rounding = m_impl->data.rounding,
     });
+
+    if (const auto ANIMATION = assetToUse->animation())
+        ANIMATION->painted();
 }
 
 void CImageElement::renderTex() {
@@ -89,6 +93,7 @@ void CImageElement::renderTex() {
     const auto REQUEST  = makeShared<SImageLoadRequest>();
     REQUEST->generation = GENERATION;
     REQUEST->fitMode    = m_impl->data.fitMode;
+    REQUEST->animate    = m_impl->data.animate;
     REQUEST->cacheEntry = makeShared<Asset::CAssetCacheEntry>(CACHE_STR);
     m_impl->cacheEntry  = REQUEST->cacheEntry;
 
@@ -156,7 +161,12 @@ void SImageImpl::postImageLoad(const SP<SImageLoadRequest>& request) {
             request->cacheEntry->fail();
             g_logger->log(HT_LOG_ERROR, "Image: failed loading, image dimensions {}x{} exceed max texture size {}", (int)imageSize.x, (int)imageSize.y, MAX_SIZE);
         } else {
-            request->cacheEntry->texDone(g_renderer->uploadTexture({.resource = resourceGeneric, .fitMode = request->fitMode}));
+            const auto TEX = g_renderer->uploadTexture({.resource = resourceGeneric, .fitMode = request->fitMode});
+            request->cacheEntry->texDone(TEX);
+
+            if (request->animate)
+                request->cacheEntry->setAnimation(CAnimatedImage::create(request->resource, TEX));
+
             loaded = true;
         }
     } else {
@@ -195,6 +205,10 @@ void SImageImpl::loadScreencopy() {
 
 void SImageImpl::postImageScheduleRecalc() {
     waitingForTex = false;
+
+    const auto ANIMATION = cacheEntry ? cacheEntry->animation() : nullptr;
+    frameListener        = ANIMATION ? ANIMATION->m_events.frame.listen([this] { self->impl->damageEntire(); }) : nullptr;
+
     if (!failed) {
         if (cacheEntry && cacheEntry->tex())
             size = cacheEntry->tex()->size();
@@ -220,12 +234,15 @@ std::string SImageImpl::getCacheString() {
     if (!data.data.empty()) // uncacheable
         return std::format("data-{:x}", rc<uintptr_t>(data.data.data()));
 
+    // animations share their texture, so a still one can't share it with a playing one
+    const auto STILL = data.animate ? "" : "-still";
+
     if (!data.icon)
-        return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode)) :
-                                             std::format("{}-{}", data.path, sc<int>(data.fitMode));
+        return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode), STILL) :
+                                             std::format("{}-{}{}", data.path, sc<int>(data.fitMode), STILL);
     else
-        return std::format("icon-{}-{}x{}-{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->m_bestPath, preferredSvgSize().x, preferredSvgSize().y,
-                           sc<int>(data.fitMode));
+        return std::format("icon-{}-{}x{}-{}{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->m_bestPath, preferredSvgSize().x, preferredSvgSize().y,
+                           sc<int>(data.fitMode), STILL);
 }
 
 bool SImageImpl::scalable() const {

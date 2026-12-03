@@ -9,6 +9,7 @@
 
 namespace Hyprtoolkit {
     class IRendererTexture;
+    class CAnimatedImage;
 }
 
 namespace Hyprtoolkit::Asset {
@@ -32,10 +33,12 @@ namespace Hyprtoolkit::Asset {
         SP<IRendererTexture>   tex() const;
         eAssetCacheEntryStatus status() const;
         uint64_t               generation() const;
+        SP<CAnimatedImage>     animation() const;
 
         // if created without a tex, this will mark asset as done
         void texDone(SP<IRendererTexture> tex);
         void fail();
+        void setAnimation(SP<CAnimatedImage> animation);
 
         bool operator==(const CAssetCacheEntry& e) const {
             return m_tex == e.m_tex;
@@ -48,6 +51,7 @@ namespace Hyprtoolkit::Asset {
       private:
         const std::string      m_source;
         SP<IRendererTexture>   m_tex;
+        SP<CAnimatedImage>     m_animation;
         eAssetCacheEntryStatus m_status     = CACHE_ENTRY_PENDING;
         uint64_t               m_generation = 0;
     };

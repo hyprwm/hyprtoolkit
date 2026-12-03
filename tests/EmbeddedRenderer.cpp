@@ -41,7 +41,19 @@ class CTestEventLoop final : public IEventLoop {
 
     CAtomicSharedPointer<CTimer> addTimer(const TimerDuration& timeout, std::function<void(CAtomicSharedPointer<CTimer> self, void* data)> callback, void* data,
                                           bool force) override {
-        return makeAtomicShared<CTimer>(timeout, std::move(callback), data, force);
+        return m_timers.emplace_back(makeAtomicShared<CTimer>(timeout, std::move(callback), data, force));
+    }
+
+    // fires everything armed so far, regardless of the timeout
+    void fireTimers() {
+        for (const auto& timer : std::exchange(m_timers, {})) {
+            if (!timer->cancelled())
+                timer->call(timer);
+        }
+    }
+
+    size_t pendingTimers() const {
+        return std::ranges::count_if(m_timers, [](const auto& timer) { return !timer->cancelled(); });
     }
 
     void addIdle(const std::function<void()>& callback) override {
@@ -55,6 +67,9 @@ class CTestEventLoop final : public IEventLoop {
     void enterLoop() override {
         ;
     }
+
+  private:
+    std::vector<CAtomicSharedPointer<CTimer>> m_timers;
 };
 
 struct SRenderedPixels {
@@ -636,4 +651,98 @@ TEST_F(CEmbeddedRendererTest, synchronousTextIsNeverMissing) {
         text->setText(t);
         EXPECT_TRUE(IS_DRAWN()) << t;
     }
+}
+
+// 4x4, red and then blue, 100ms each, looping forever
+static constexpr auto ANIMATED_GIF = std::to_array<uint8_t>({
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x04, 0x00, 0x04, 0x00, 0x81, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x00,
+    0x0a, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x08, 0x09, 0x00, 0x01, 0x08, 0x1c, 0x48, 0xb0, 0x20, 0x80,
+    0x80, 0x00, 0x21, 0xf9, 0x04, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x04, 0x00, 0x81, 0x00, 0x00, 0xff, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x09, 0x00, 0x01, 0x08, 0x1c, 0x48, 0xb0, 0x20, 0x80, 0x80, 0x00, 0x3b,
+});
+
+TEST_F(CEmbeddedRendererTest, animatedImagesOnlyAdvanceWhenPainted) {
+    constexpr std::array<GLubyte, 4> RED = {255, 0, 0, 255}, BLUE = {0, 0, 255, 255};
+
+    const auto                       EVENT_LOOP = makeShared<CTestEventLoop>();
+    IEmbeddedBackend::SCreationData  creationData;
+    creationData.eventLoop = EVENT_LOOP;
+    auto   backend         = IEmbeddedBackend::create(creationData);
+    auto   surface         = backend->createSurface();
+    auto   image           = CImageBuilder::begin()->data({ANIMATED_GIF.begin(), ANIMATED_GIF.end()})->sync(true)->commence();
+
+    GLuint framebuffer = 0, texture = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glGenTextures(1, &texture);
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        image.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    // sync images still take a few frames to load and get uploaded
+    const auto RENDER = [&surface] {
+        for (int frame = 0; frame < 4; ++frame) {
+            surface->render(0);
+        }
+
+        std::array<GLubyte, 4> pixel = {};
+        glReadPixels(8, 8, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+        return pixel;
+    };
+
+    surface->rootElement()->addChild(image);
+    surface->resize({16, 16}, {16, 16}, 1.F);
+
+    EXPECT_EQ(RENDER(), RED);
+    EXPECT_EQ(EVENT_LOOP->pendingTimers(), 1);
+
+    EVENT_LOOP->fireTimers();
+    EXPECT_EQ(RENDER(), BLUE);
+    EXPECT_EQ(EVENT_LOOP->pendingTimers(), 1);
+
+    // the next frame isn't painted, so the one after it isn't armed
+    image->setVisible(false);
+    EVENT_LOOP->fireTimers();
+    RENDER();
+    EXPECT_EQ(EVENT_LOOP->pendingTimers(), 0);
+
+    // loops back around
+    image->setVisible(true);
+    EXPECT_EQ(RENDER(), RED);
+    EXPECT_EQ(EVENT_LOOP->pendingTimers(), 1);
+
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(CEmbeddedRendererTest, stillImagesDontAnimate) {
+    const auto                      EVENT_LOOP = makeShared<CTestEventLoop>();
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop                = EVENT_LOOP;
+    auto                          backend = IEmbeddedBackend::create(creationData);
+    auto                          surface = backend->createSurface();
+    auto                          image   = CImageBuilder::begin()->data({ANIMATED_GIF.begin(), ANIMATED_GIF.end()})->sync(true)->animate(false)->commence();
+
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        image.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    surface->rootElement()->addChild(image);
+    surface->resize({16, 16}, {16, 16}, 1.F);
+
+    for (int frame = 0; frame < 4; ++frame) {
+        surface->render(0);
+    }
+
+    EXPECT_EQ(EVENT_LOOP->pendingTimers(), 0);
 }
