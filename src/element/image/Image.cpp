@@ -6,6 +6,7 @@
 #include "../../core/BackendContext.hpp"
 #include "../../window/ToolkitWindow.hpp"
 #include "../../system/Icons.hpp"
+#include "../../system/IconStylesheet.hpp"
 #include "../../resource/AsyncCallback.hpp"
 #include "../../resource/AnimatedImage.hpp"
 #include "../../resource/assetCache/AssetCache.hpp"
@@ -114,7 +115,7 @@ void CImageElement::renderTex() {
         REQUEST->path     = reinterpretPointerCast<CSystemIconDescription>(m_impl->data.icon)->m_bestPath;
         m_impl->lastPath  = REQUEST->path;
         const auto SIZE   = m_impl->preferredSvgSize();
-        REQUEST->resource = makeAtomicShared<CImageResource>(REQUEST->path, SIZE);
+        REQUEST->resource = makeAtomicShared<CImageResource>(REQUEST->path, SIZE, SImageAdditionalData{.svgStylesheet = iconStylesheet(*g_palette)});
 
         if (SIZE.x == 0 || SIZE.y == 0)
             return;
@@ -241,8 +242,8 @@ std::string SImageImpl::getCacheString() {
         return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode), STILL) :
                                              std::format("{}-{}{}", data.path, sc<int>(data.fitMode), STILL);
     else
-        return std::format("icon-{}-{}x{}-{}{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->m_bestPath, preferredSvgSize().x, preferredSvgSize().y,
-                           sc<int>(data.fitMode), STILL);
+        return std::format("icon-{}-{}x{}-{}-{:x}{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->m_bestPath, preferredSvgSize().x, preferredSvgSize().y,
+                           sc<int>(data.fitMode), std::hash<std::string>{}(iconStylesheet(*g_palette)), STILL);
 }
 
 bool SImageImpl::scalable() const {
@@ -270,6 +271,14 @@ void CImageElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils
     IElement::reposition(box);
 
     g_positioner->positionChildren(impl->self.lock());
+}
+
+void CImageElement::recheckColor() {
+    // icons follow the palette, the cache string changes with it
+    if (!m_impl->data.icon || !m_impl->cacheEntry || m_impl->cacheEntry->source() == m_impl->getCacheString())
+        return;
+
+    renderTex();
 }
 
 Hyprutils::Math::Vector2D CImageElement::size() {
