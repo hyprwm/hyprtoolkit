@@ -256,6 +256,15 @@ void CWaylandWindow::startInteractiveResize(eResizeEdge edges) {
                                            static_cast<xdgToplevelResizeEdge>(edges));
 }
 
+void CWaylandWindow::setTitle(const std::string& title) {
+    m_creationData.title = title;
+
+    if (!m_open || !m_waylandState.xdgToplevel)
+        return;
+
+    m_waylandState.xdgToplevel->sendSetTitle(m_creationData.title.c_str());
+}
+
 eResizeEdge CWaylandWindow::edgeForPos(const Vector2D& local) const {
     if (!m_creationData.resizable)
         return HT_RESIZE_EDGE_NONE;

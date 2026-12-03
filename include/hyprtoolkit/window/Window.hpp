@@ -137,6 +137,10 @@ namespace Hyprtoolkit {
         // m_events.keyboardKey nor the focused element will get it.
         virtual void setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {}
 
+        // change the window title. persists across close() / open().
+        // no-op for layer, lock, popup.
+        virtual void setTitle(const std::string& title) {}
+
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> resized;
