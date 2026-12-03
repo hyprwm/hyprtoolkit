@@ -15,6 +15,7 @@ namespace Hyprtoolkit {
         SP<IScreencopyFrame>       screencopy;
         eImageFitMode              fitMode = IMAGE_FIT_MODE_STRETCH;
         CDynamicSize               size{CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}};
+        imageLoadedFn              onLoaded;
 
         void                       setPath(std::string&& value);
         void                       setIcon(const SP<ISystemIconDescription>& value);

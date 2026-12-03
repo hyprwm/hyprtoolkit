@@ -203,6 +203,17 @@ void SImageImpl::postImageScheduleRecalc() {
         if (self->impl->window)
             self->impl->window->scheduleReposition(self);
     }
+
+    if (!data.onLoaded)
+        return;
+
+    // this can be in a paint, and whoever is told might change or drop us
+    g_backend->addIdle([this, self = self, event = SImageLoadEvent{.success = !failed, .pixelSize = failed ? Vector2D{} : size}] {
+        if (!self)
+            return;
+
+        data.onLoaded(self.lock(), event);
+    });
 }
 
 std::string SImageImpl::getCacheString() {

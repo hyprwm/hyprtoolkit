@@ -17,6 +17,15 @@ namespace Hyprtoolkit {
     class ISystemIconDescription;
     class IScreencopyFrame;
 
+    struct SImageLoadEvent {
+        bool success = false;
+
+        // of what was loaded, e.g. an svg at the size it was rendered at. Not set if it failed
+        Hyprutils::Math::Vector2D pixelSize;
+    };
+
+    using imageLoadedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CImageElement>, const SImageLoadEvent&)>;
+
     class CImageBuilder {
       public:
         ~CImageBuilder() = default;
@@ -33,7 +42,10 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        rounding(const SCornerRadii&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CImageElement>        commence();
+        // after the image was loaded or failed to load, from an idle. Again for every reload, e.g. a new source or an svg at a new size
+        Hyprutils::Memory::CSharedPointer<CImageBuilder> onLoaded(imageLoadedFn&&);
+
+        Hyprutils::Memory::CSharedPointer<CImageElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CImageBuilder> m_self;
