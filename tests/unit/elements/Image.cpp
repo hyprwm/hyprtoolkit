@@ -6,6 +6,8 @@
 #include <resource/assetCache/AssetCache.hpp>
 
 #include "core/BackendContext.hpp"
+#include "core/InternalBackend.hpp"
+#include "../tricks/TestBackend.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -128,4 +130,59 @@ TEST(Element, imageRecognizesScalablePaths) {
 
     image.data.path = "image.svg";
     EXPECT_TRUE(image.scalable());
+}
+
+class CImageLoadTest : public testing::Test {
+  protected:
+    void SetUp() override {
+        m_backend = makeShared<Tests::CTestBackend>();
+        g_backend = m_backend;
+
+        m_element             = CImageBuilder::begin()->commence();
+        m_image.self          = m_element;
+        m_image.data.onLoaded = [this](SP<CImageElement> element, const SImageLoadEvent& event) {
+            EXPECT_EQ(element, m_element);
+            m_event = event;
+        };
+    }
+
+    void TearDown() override {
+        g_backend.reset();
+    }
+
+    SP<Tests::CTestBackend>        m_backend;
+    SP<CImageElement>              m_element;
+    SImageImpl                     m_image;
+    std::optional<SImageLoadEvent> m_event;
+};
+
+// it can be in a paint, which mustn't be changed under its feet
+TEST_F(CImageLoadTest, reportsTheSizeFromAnIdle) {
+    m_image.size = {100, 50};
+    m_image.postImageScheduleRecalc();
+    EXPECT_FALSE(m_event);
+
+    m_backend->runIdles();
+    ASSERT_TRUE(m_event);
+    EXPECT_TRUE(m_event->success);
+    EXPECT_EQ(m_event->pixelSize, Vector2D(100, 50));
+}
+
+TEST_F(CImageLoadTest, reportsFailures) {
+    m_image.size   = {100, 50}; // of the last one
+    m_image.failed = true;
+    m_image.postImageScheduleRecalc();
+
+    m_backend->runIdles();
+    ASSERT_TRUE(m_event);
+    EXPECT_FALSE(m_event->success);
+    EXPECT_EQ(m_event->pixelSize, Vector2D{});
+}
+
+TEST_F(CImageLoadTest, isntReportedToGoneElements) {
+    m_image.postImageScheduleRecalc();
+    m_element.reset();
+
+    m_backend->runIdles();
+    EXPECT_FALSE(m_event);
 }

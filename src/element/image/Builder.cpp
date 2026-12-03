@@ -86,6 +86,11 @@ SP<CImageBuilder> CImageBuilder::size(CDynamicSize&& s) {
     return m_self.lock();
 }
 
+SP<CImageBuilder> CImageBuilder::onLoaded(imageLoadedFn&& fn) {
+    m_data->onLoaded = std::move(fn);
+    return m_self.lock();
+}
+
 SP<CImageElement> CImageBuilder::commence() {
     if (m_element) {
         m_element->replaceData(*m_data);
