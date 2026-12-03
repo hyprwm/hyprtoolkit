@@ -2,7 +2,9 @@
 
 #include <element/image/Image.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
+#include <hyprtoolkit/palette/Palette.hpp>
 #include <hyprtoolkit/system/Icons.hpp>
+#include <system/Icons.hpp>
 #include <resource/assetCache/AssetCache.hpp>
 
 #include "core/BackendContext.hpp"
@@ -185,4 +187,19 @@ TEST_F(CImageLoadTest, isntReportedToGoneElements) {
 
     m_backend->runIdles();
     EXPECT_FALSE(m_event);
+}
+
+// icons are recolored to the palette, so a cached icon can't be reused once the palette changed
+TEST_F(CImageLoadTest, iconCacheStringFollowsThePalette) {
+    const auto icon  = makeShared<CSystemIconDescription>();
+    icon->m_bestPath = "icon.svg";
+    m_image.data.setIcon(icon);
+
+    g_palette                = CPalette::emptyPalette();
+    const auto BEFORE        = m_image.getCacheString();
+    g_palette->m_colors.text = CHyprColor{1.F, 0.F, 0.F};
+
+    EXPECT_NE(m_image.getCacheString(), BEFORE);
+
+    g_palette.reset();
 }
