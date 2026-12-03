@@ -1319,11 +1319,13 @@ void COpenGLRenderer::renderTexture(const STextureRenderData& data) {
     };
     if (data.texture->fitMode() == IMAGE_FIT_MODE_COVER)
         texVerts = coverImage(data.box, tex->m_size);
-    else if (data.texture->fitMode() == IMAGE_FIT_MODE_TILE) {
+    else if (data.texture->fitMode() == IMAGE_FIT_MODE_TILE)
         texVerts = tileImage(data.box, tex->m_size);
-        glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    }
+
+    // repeating would blend the edges with the opposite ones when scaled
+    const GLint WRAP = data.texture->fitMode() == IMAGE_FIT_MODE_TILE ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_S, WRAP);
+    glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_T, WRAP);
 
     if (tex->m_transform != HYPRUTILS_TRANSFORM_NORMAL)
         texVerts = Transform::texcoordsToBuffer(texVerts, tex->m_transform);
