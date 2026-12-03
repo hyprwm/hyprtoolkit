@@ -206,6 +206,11 @@ if(BUILD_TESTING)
   target_link_libraries(dragAndDrop PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests dragAndDrop)
 
+  add_executable(animatedImage "tests/AnimatedImage.cpp")
+  target_link_libraries(animatedImage PRIVATE PkgConfig::deps hyprtoolkit)
+  target_compile_definitions(animatedImage PRIVATE ASSETS_DIR="${CMAKE_SOURCE_DIR}/tests/assets")
+  add_dependencies(tests animatedImage)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
