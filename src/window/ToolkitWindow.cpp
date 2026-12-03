@@ -165,6 +165,19 @@ void IToolkitWindow::initElementIfNeeded(SP<IElement> e) {
     e->impl->toolkitWindowData->self = e;
 }
 
+// whether the point is on a shown element, and not clipped away by a parent
+static bool hitTest(const SP<IElement>& el, const Hyprutils::Math::Vector2D& coords) {
+    if (!el->impl->position.containsPoint(coords) || !el->impl->shown())
+        return false;
+
+    for (auto parent = el->impl->parent; parent; parent = parent->impl->parent) {
+        if (parent->impl->clipChildren && !parent->impl->position.containsPoint(coords))
+            return false;
+    }
+
+    return true;
+}
+
 void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     m_mousePos = coords;
 
@@ -173,17 +186,8 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     m_rootElement->impl->breadthfirst([&el, &tooltipEl, &alwaysHover, coords](SP<IElement> current) {
         const bool acceptsMouse = current->acceptsMouseInput();
 
-        if ((!acceptsMouse && !current->impl->hasTooltip) || !current->impl->position.containsPoint(coords) || !current->impl->shown())
+        if ((!acceptsMouse && !current->impl->hasTooltip) || !hitTest(current, coords))
             return;
-
-        // check for any parent being a clip
-        auto parent = current->impl->parent;
-        while (parent) {
-            if (parent->impl->clipChildren && !parent->impl->position.containsPoint(coords))
-                return; // nope
-
-            parent = parent->impl->parent;
-        }
 
         if (current->impl->hasTooltip)
             tooltipEl = current;
