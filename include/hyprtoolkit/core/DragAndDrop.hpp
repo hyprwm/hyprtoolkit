@@ -113,4 +113,10 @@ namespace Hyprtoolkit {
       protected:
         IDragSource() = default;
     };
+
+    /*
+        The local paths in a text/uri-list, e.g. files dropped from a file manager. Percent-decoded.
+        Skips comments, and anything that isn't a file on this machine or isn't a valid uri.
+    */
+    std::vector<std::string> filePathsFromUriList(const std::string& list);
 }

@@ -172,6 +172,24 @@ TEST_F(CDragAndDropTest, windowSeesEveryDrag) {
     EXPECT_EQ(m_log, EXPECTED);
 }
 
+TEST(DragAndDrop, filePathsFromUriList) {
+    const std::string              LIST = "# a comment\r\n"
+                                          "file:///home/user/a%20file.txt\r\n"
+                                          "file://localhost/etc/hosts\r\n"
+                                          "\r\n"
+                                          "file:///no/crlf\n"
+                                          "file:///%E2%9C%93\r\n"
+                                          "file://otherhost/remote\r\n"
+                                          "https://example.com/page\r\n"
+                                          "file:///broken%2\r\n"
+                                          "file:///broken%zz/escape\r\n"
+                                          "file:///last/without/newline";
+
+    const std::vector<std::string> EXPECTED = {"/home/user/a file.txt", "/etc/hosts", "/no/crlf", "/✓", "/last/without/newline"};
+    EXPECT_EQ(filePathsFromUriList(LIST), EXPECTED);
+    EXPECT_TRUE(filePathsFromUriList("").empty());
+}
+
 TEST_F(CDragAndDropTest, droppingOnOurselvesSkipsThePipe) {
     g_waylandPlatform               = makeUnique<CWaylandPlatform>();
     g_waylandPlatform->m_dragSource = CWaylandDragSource::create(
