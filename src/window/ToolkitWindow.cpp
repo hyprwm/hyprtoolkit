@@ -476,6 +476,10 @@ void IToolkitWindow::drop() {
         TARGET->impl->m_externalEvents.drop.emit(SDragEvent{.offer = DRAG.offer, .local = DRAG.pos - TARGET->impl->position.pos()});
 }
 
+SP<IDragSource> IToolkitWindow::startDrag(SDragSourceData&& data) {
+    return nullptr;
+}
+
 void IToolkitWindow::setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {
     m_keyFilter = std::move(fn);
 }

@@ -7,9 +7,12 @@
 
 #include <hyprutils/memory/Casts.hpp>
 
+#include "WaylandDragSource.hpp"
+
+#include "../core/InternalBackend.hpp"
 #include "../core/Logger.hpp"
 #include "../core/platforms/WaylandPlatform.hpp"
-#include "../helpers/AsyncRead.hpp"
+#include "../helpers/PipeIO.hpp"
 
 using namespace Hyprtoolkit;
 
@@ -98,6 +101,20 @@ void CWaylandDataOffer::setActions(uint32_t supported, eDndAction preferred) {
 void CWaylandDataOffer::receive(const std::string& mime, std::function<void(std::optional<std::string>&&)>&& fn) {
     if (!m_offer) {
         fn(std::nullopt);
+        return;
+    }
+
+    // there's one drag per seat, so this is ours. Through a pipe, we'd block writing what we wait to read
+    if (const auto SOURCE = g_waylandPlatform ? g_waylandPlatform->m_dragSource : nullptr; m_enterSerial && SOURCE && SOURCE->offers(m_mimeTypes)) {
+        auto data = std::ranges::contains(m_mimeTypes, mime) ? std::optional{SOURCE->m_data.provider(mime)} : std::nullopt;
+
+        if (!g_backend) {
+            fn(std::move(data));
+            return;
+        }
+
+        // later, like it would be through the pipe
+        g_backend->addIdle([self = m_self.lock(), fn = std::move(fn), data = std::move(data)]() mutable { fn(std::move(data)); });
         return;
     }
 

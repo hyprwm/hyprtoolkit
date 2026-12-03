@@ -20,6 +20,8 @@ namespace Hyprtoolkit {
 
     struct SElementInternalData;
     struct SDragEvent;
+    struct SDragSourceData;
+    class IDragSource;
 
     using colorFn = std::function<CHyprColor()>;
 
@@ -94,6 +96,10 @@ namespace Hyprtoolkit {
         void setDragLeave(std::function<void()>&& fn);
         // the drag was dropped on this element. There's no leave after it
         void setDrop(std::function<void(const SDragEvent&)>&& fn);
+
+        // start dragging something out of this element. Call it from a mouse or touch handler while the
+        // button or finger is still down, e.g. once it moved far enough. Null if it couldn't start
+        Hyprutils::Memory::CSharedPointer<IDragSource> startDrag(SDragSourceData&& data);
 
         // tooltips don't capture mouse input, parents keep receiving it
         virtual void setTooltip(std::string&&);

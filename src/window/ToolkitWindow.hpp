@@ -57,6 +57,7 @@ namespace Hyprtoolkit {
         virtual void                      drop();
         void                              updateDropTarget(const Hyprutils::Math::Vector2D& coords);
         SP<IElement>                      dropTargetAt(const Hyprutils::Math::Vector2D& coords);
+        virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
 
         virtual void                      setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn);
         virtual void                      keyboardKey(const Input::SKeyboardKeyEvent& e);

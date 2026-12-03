@@ -71,4 +71,46 @@ namespace Hyprtoolkit {
         /* relative to the element, or to the window for window events */
         Hyprutils::Math::Vector2D local;
     };
+
+    struct SDragSourceData {
+        /* what the data can be given as, at least one */
+        std::vector<std::string> mimeTypes;
+
+        /* a mask of eDndAction, at least one */
+        uint32_t actions = HT_DND_ACTION_COPY;
+
+        /* gives the data as one of mimeTypes, whenever a target asks for it */
+        std::function<std::string(const std::string& mime)> provider;
+    };
+
+    /*
+        A drag we started. The toolkit keeps it until it ends, you only need to keep it to cancel it.
+    */
+    class IDragSource {
+      public:
+        virtual ~IDragSource() = default;
+
+        /* stop the drag. Nothing is emitted after this */
+        virtual void cancel() = 0;
+
+        struct {
+            /* the mime type whatever is under the drag accepted, or std::nullopt if nothing did */
+            Hyprutils::Signal::CSignalT<std::optional<std::string>> targetChanged;
+
+            /* the action the compositor picked */
+            Hyprutils::Signal::CSignalT<eDndAction> actionChanged;
+
+            /* dropped on something that accepted it, which might still be reading the data */
+            Hyprutils::Signal::CSignalT<> dropPerformed;
+
+            /* the target is done, with the final action. If it's a move, delete what was dragged */
+            Hyprutils::Signal::CSignalT<eDndAction> finished;
+
+            /* the drag ended without anything happening */
+            Hyprutils::Signal::CSignalT<> cancelled;
+        } m_events;
+
+      protected:
+        IDragSource() = default;
+    };
 }

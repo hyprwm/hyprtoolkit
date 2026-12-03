@@ -442,6 +442,13 @@ void IElement::setDrop(std::function<void(const SDragEvent&)>&& fn) {
     impl->userFns.drop = std::move(fn);
 }
 
+SP<IDragSource> IElement::startDrag(SDragSourceData&& data) {
+    if (!impl->window)
+        return nullptr;
+
+    return impl->window->startDrag(std::move(data));
+}
+
 void IElement::setRepositioned(std::function<void()>&& fn) {
     impl->userFns.repositioned = std::move(fn);
 }

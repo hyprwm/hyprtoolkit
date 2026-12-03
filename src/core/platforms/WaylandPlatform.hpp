@@ -47,7 +47,10 @@ namespace Hyprtoolkit {
     class CWaylandSessionLockState;
     class CWaylandScreencopySession;
     class CWaylandDataOffer;
+    class CWaylandDragSource;
+    class IDragSource;
     class IOutput;
+    struct SDragSourceData;
 
     class CWaylandPlatform {
       public:
@@ -63,6 +66,7 @@ namespace Hyprtoolkit {
         void               initIM();
         void               initDataDevice();
         void               onDragLeave();
+        SP<IDragSource>    startDrag(SP<CCWlSurface> origin, SDragSourceData&& data);
         void               setCursor(ePointerShape shape);
 
         bool               dispatchEvents();
@@ -208,6 +212,12 @@ namespace Hyprtoolkit {
         } m_drag;
 
         std::vector<WP<CWaylandDataOffer>> m_dataOffers;
+
+        // the drag we started, until it ends
+        SP<CWaylandDragSource> m_dragSource;
+
+        // button or touch press, what drags start from
+        uint32_t m_lastGrabSerial = 0;
     };
 
     inline UP<CWaylandPlatform> g_waylandPlatform;

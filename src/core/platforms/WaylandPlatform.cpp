@@ -18,6 +18,8 @@
 #include "../../sessionLock/WaylandSessionLock.hpp"
 #include "../../helpers/Clipboard.hpp"
 #include "../../dnd/WaylandDataOffer.hpp"
+#include "../../dnd/WaylandDragSource.hpp"
+#include "../../helpers/PipeIO.hpp"
 #include "../../Macros.hpp"
 
 #include <aquamarine/allocator/Swapchain.hpp>
@@ -213,6 +215,7 @@ CWaylandPlatform::~CWaylandPlatform() {
 
     const auto DPY = m_waylandState.display;
     m_drag         = {};
+    m_dragSource   = nullptr;
     m_waylandState = {};
     if (DPY)
         wl_display_disconnect(DPY);
@@ -240,11 +243,14 @@ void CWaylandPlatform::releaseProxies() {
             session->releaseWayland();
     }
 
-    // apps can keep drag offers around
+    // apps can keep drag offers and sources around
     for (const auto& o : m_dataOffers) {
         if (const auto offer = o.lock())
             offer->releaseWayland();
     }
+
+    if (m_dragSource)
+        m_dragSource->releaseWayland();
 
     for (const auto& o : m_outputs) {
         o->m_xdgOutput.reset();
@@ -538,6 +544,7 @@ void CWaylandPlatform::initSeat() {
                 if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
                     m_lastPointerButtonPressSerial = serial;
                     m_lastInputSerial              = serial;
+                    m_lastGrabSerial               = serial;
                 }
 
                 window->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
@@ -590,6 +597,7 @@ void CWaylandPlatform::initSeat() {
 
             m_waylandState.touch->setDown([this](CCWlTouch* r, uint32_t serial, uint32_t time, wl_proxy* surf, int32_t id, wl_fixed_t x, wl_fixed_t y) {
                 m_lastInputSerial = serial;
+                m_lastGrabSerial  = serial;
                 onTouchDown(windowForSurf(surf), id, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
             });
             m_waylandState.touch->setMotion(
@@ -698,6 +706,27 @@ void CWaylandPlatform::onDragLeave() {
         WINDOW->dragLeave();
 }
 
+SP<IDragSource> CWaylandPlatform::startDrag(SP<CCWlSurface> origin, SDragSourceData&& data) {
+    if (!m_waylandState.dataDeviceManager || !m_waylandState.dataDevice || !m_lastGrabSerial)
+        return nullptr;
+
+    if (data.mimeTypes.empty() || !data.provider || !(data.actions & (HT_DND_ACTION_COPY | HT_DND_ACTION_MOVE | HT_DND_ACTION_ASK))) {
+        g_logger->log(HT_LOG_ERROR, "dnd: a drag needs a mime type, a provider and an action");
+        return nullptr;
+    }
+
+    // there's only one drag at a time
+    if (m_dragSource)
+        m_dragSource->cancel();
+
+    m_dragSource = CWaylandDragSource::create(makeShared<CCWlDataSource>(m_waylandState.dataDeviceManager->sendCreateDataSource()), std::move(data));
+
+    m_waylandState.dataDevice->sendStartDrag(m_dragSource->m_source.get(), origin.get(), nullptr, m_lastGrabSerial);
+    wl_display_flush(m_waylandState.display);
+
+    return m_dragSource;
+}
+
 void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.dataDevice)
         return;
@@ -711,24 +740,13 @@ void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
     }
 
     m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* mime, int32_t fd) {
-        const auto OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
-        if (OFFER == m_waylandState.currentSourceOffers.end()) {
-            close(fd);
-            return;
-        }
+        const Hyprutils::OS::CFileDescriptor FD{fd};
 
-        const auto& s    = OFFER->data;
-        size_t      sent = 0;
-        while (sent < s.size()) {
-            ssize_t n = write(fd, s.data() + sent, s.size() - sent);
-            if (n <= 0) {
-                if (errno == EINTR)
-                    continue;
-                break;
-            }
-            sent += (size_t)n;
-        }
-        close(fd);
+        const auto OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
+        if (OFFER == m_waylandState.currentSourceOffers.end())
+            return;
+
+        writeAll(FD.get(), {rc<const char*>(OFFER->data.data()), OFFER->data.size()});
     });
 
     m_waylandState.currentSource->setCancelled([this](CCWlDataSource*) {
