@@ -38,6 +38,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        a(float);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        fitMode(eImageFitMode);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        sync(bool);
+        Hyprutils::Memory::CSharedPointer<CImageBuilder>        animate(bool); // play animated images (default), or show their first frame
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        rounding(int);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        rounding(const SCornerRadii&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        size(CDynamicSize&&);

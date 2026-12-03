@@ -1,5 +1,6 @@
 #include "AssetCacheEntry.hpp"
 #include "../../core/BackendContext.hpp"
+#include "../AnimatedImage.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprtoolkit::Asset;
@@ -29,6 +30,10 @@ uint64_t CAssetCacheEntry::generation() const {
     return m_generation;
 }
 
+SP<CAnimatedImage> CAssetCacheEntry::animation() const {
+    return m_animation;
+}
+
 void CAssetCacheEntry::texDone(SP<IRendererTexture> tex) {
     m_tex    = tex;
     m_status = CACHE_ENTRY_DONE;
@@ -38,4 +43,8 @@ void CAssetCacheEntry::texDone(SP<IRendererTexture> tex) {
 void CAssetCacheEntry::fail() {
     m_status = CACHE_ENTRY_FAILED;
     m_events.done.emit();
+}
+
+void CAssetCacheEntry::setAnimation(SP<CAnimatedImage> animation) {
+    m_animation = animation;
 }

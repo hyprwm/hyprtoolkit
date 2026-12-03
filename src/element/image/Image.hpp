@@ -2,6 +2,7 @@
 #include <hyprtoolkit/element/Image.hpp>
 
 #include "../../helpers/Memory.hpp"
+#include "../../helpers/Signal.hpp"
 #include "../../resource/assetCache/AssetCacheEntry.hpp"
 
 namespace Hyprtoolkit {
@@ -9,7 +10,8 @@ namespace Hyprtoolkit {
         std::string                path;
         float                      a = 1.F;
         SCornerRadii               rounding;
-        bool                       sync = false;
+        bool                       sync    = false;
+        bool                       animate = true;
         SP<ISystemIconDescription> icon;
         std::vector<uint8_t>       data;
         SP<IScreencopyFrame>       screencopy;
@@ -28,6 +30,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CAtomicSharedPointer<Hyprgraphics::CImageResource> resource;
         SP<Asset::CAssetCacheEntry>                                           cacheEntry;
         eImageFitMode                                                         fitMode = IMAGE_FIT_MODE_STRETCH;
+        bool                                                                  animate = true;
         std::string                                                           path;
     };
 
@@ -45,6 +48,7 @@ namespace Hyprtoolkit {
         bool                                                       waitingForTex = false, failed = false;
         uint64_t                                                   requestGeneration = 0;
         std::vector<SP<SImageLoadRequest>>                         requests;
+        CHyprSignalListener                                        frameListener;
 
         std::string                                                lastPath = "";
         void*                                                      lastData = nullptr;
