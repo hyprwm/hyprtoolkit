@@ -46,6 +46,7 @@ namespace Hyprtoolkit {
     class CWaylandOutput;
     class CWaylandSessionLockState;
     class CWaylandScreencopySession;
+    class CWaylandDataOffer;
     class IOutput;
 
     class CWaylandPlatform {
@@ -53,40 +54,40 @@ namespace Hyprtoolkit {
         CWaylandPlatform() = default;
         ~CWaylandPlatform();
 
-        bool                         attempt();
+        bool               attempt();
 
-        void                         initSeat();
-        void                         freeKeymap();
-        void                         initShell();
-        bool                         initDmabuf();
-        void                         initIM();
-        void                         initClipboard();
-        void                         setCursor(ePointerShape shape);
+        void               initSeat();
+        void               freeKeymap();
+        void               initShell();
+        bool               initDmabuf();
+        void               initIM();
+        void               initClipboard();
+        void               setCursor(ePointerShape shape);
 
-        bool                         dispatchEvents();
-        void                         releaseProxies();
+        bool               dispatchEvents();
+        void               releaseProxies();
 
-        void                         setClipboard(std::vector<SClipboardOffer>&& offers);
-        std::string                  readClipboard();
+        void               setClipboard(std::vector<SClipboardOffer>&& offers);
+        std::string        readClipboard();
 
-        SP<IWaylandWindow>           windowForSurf(wl_proxy* proxy);
-        WP<CWaylandOutput>           outputForHandle(uint32_t handle);
+        SP<IWaylandWindow> windowForSurf(wl_proxy* proxy);
+        WP<CWaylandOutput> outputForHandle(uint32_t handle);
 
-        void                         onKey(uint32_t keycode, bool state);
-        void                         onKeyboardEnter(wl_proxy* surf, wl_array* keys);
-        void                         onKeyboardLeave();
-        void                         resetKeyboardState();
-        void                         startRepeatTimer();
-        void                         stopRepeatTimer();
+        void               onKey(uint32_t keycode, bool state);
+        void               onKeyboardEnter(wl_proxy* surf, wl_array* keys);
+        void               onKeyboardLeave();
+        void               resetKeyboardState();
+        void               startRepeatTimer();
+        void               stopRepeatTimer();
 
-        void                         onRepeatTimerFire();
+        void               onRepeatTimerFire();
 
-        void                         onTouchDown(SP<IWaylandWindow> window, int32_t id, const Hyprutils::Math::Vector2D& local);
-        void                         onTouchMotion(int32_t id, const Hyprutils::Math::Vector2D& local);
-        void                         onTouchUp(int32_t id);
-        void                         onTouchCancel();
+        void               onTouchDown(SP<IWaylandWindow> window, int32_t id, const Hyprutils::Math::Vector2D& local);
+        void               onTouchMotion(int32_t id, const Hyprutils::Math::Vector2D& local);
+        void               onTouchUp(int32_t id);
+        void               onTouchCancel();
 
-        void                         dispatchAxisFrame();
+        void               dispatchAxisFrame();
 
         // serial of the last press of anything, or of the last enter if there wasn't one yet
         uint32_t                     inputSerial() const;
@@ -136,8 +137,8 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCZxdgOutputManagerV1>                  xdgOutputMgr;
             Hyprutils::Memory::CSharedPointer<CCWlDataDeviceManager>                  dataDeviceManager;
             Hyprutils::Memory::CSharedPointer<CCWlDataDevice>                         dataDevice;
-            std::vector<Hyprutils::Memory::CSharedPointer<CCWlDataOffer>>             pendingOffers;
-            Hyprutils::Memory::CSharedPointer<CCWlDataOffer>                          currentOffer;
+            std::vector<Hyprutils::Memory::CSharedPointer<CWaylandDataOffer>>         pendingOffers;
+            Hyprutils::Memory::CSharedPointer<CWaylandDataOffer>                      currentOffer;
             Hyprutils::Memory::CSharedPointer<CCWlDataSource>                         currentSource;
             std::vector<SClipboardOffer>                                              currentSourceOffers;
 
@@ -185,17 +186,17 @@ namespace Hyprtoolkit {
 
         std::vector<WP<CWaylandWindow>> m_windows;
         std::vector<WP<CWaylandLayer>>  m_layers;
-        WP<IWaylandWindow>              m_currentWindow;       // window the pointer is over
-        WP<IWaylandWindow>              m_keyboardWindow;      // window the compositor gave keyboard focus
-        WP<IWaylandWindow>              m_touchWindow;         // window the tracked touch point went down on
+        WP<IWaylandWindow>              m_currentWindow;  // window the pointer is over
+        WP<IWaylandWindow>              m_keyboardWindow; // window the compositor gave keyboard focus
+        WP<IWaylandWindow>              m_touchWindow;    // window the tracked touch point went down on
         std::optional<int32_t>          m_touchId;
         uint32_t                        m_currentMods     = 0; // HT modifiers, not xkb
         uint32_t                        m_lastEnterSerial = 0;
         uint32_t                        m_lastInputSerial = 0; // key, button or touch press
         // xdg_toplevel.resize requires the serial of a button PRESS, not release.
-        uint32_t                     m_lastPointerButtonPressSerial = 0;
+        uint32_t                                   m_lastPointerButtonPressSerial = 0;
 
-        WP<CWaylandSessionLockState> m_sessionLockState;
+        WP<CWaylandSessionLockState>               m_sessionLockState;
 
         std::vector<WP<CWaylandScreencopySession>> m_screencopySessions;
     };

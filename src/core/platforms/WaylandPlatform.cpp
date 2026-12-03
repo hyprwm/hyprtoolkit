@@ -17,6 +17,7 @@
 #include "../../screencopy/WaylandScreencopySession.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
 #include "../../helpers/Clipboard.hpp"
+#include "../../dnd/WaylandDataOffer.hpp"
 #include "../../Macros.hpp"
 
 #include <aquamarine/allocator/Swapchain.hpp>
@@ -620,11 +621,7 @@ void CWaylandPlatform::initClipboard() {
 
     m_waylandState.dataDevice = makeShared<CCWlDataDevice>(m_waylandState.dataDeviceManager->sendGetDataDevice(m_waylandState.seat.get()));
 
-    m_waylandState.dataDevice->setDataOffer([this](CCWlDataDevice*, wl_proxy* offer) {
-        auto wrapped = makeShared<CCWlDataOffer>(offer);
-        wrapped->setOffer([](CCWlDataOffer*, const char*) {});
-        m_waylandState.pendingOffers.push_back(wrapped);
-    });
+    m_waylandState.dataDevice->setDataOffer([this](CCWlDataDevice*, wl_proxy* offer) { m_waylandState.pendingOffers.emplace_back(makeShared<CWaylandDataOffer>(offer)); });
 
     m_waylandState.dataDevice->setSelection([this](CCWlDataDevice*, wl_proxy* offer) {
         auto& pending = m_waylandState.pendingOffers;
@@ -633,7 +630,7 @@ void CWaylandPlatform::initClipboard() {
             pending.clear();
             return;
         }
-        const auto IT               = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->resource() == offer; });
+        const auto IT               = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->m_offer->resource() == offer; });
         m_waylandState.currentOffer = IT != pending.end() ? *IT : nullptr;
         pending.clear();
     });
@@ -696,7 +693,7 @@ std::string CWaylandPlatform::readClipboard() {
     if (pipe2(fds, O_CLOEXEC) != 0)
         return {};
 
-    offer->sendReceive("text/plain;charset=utf-8", fds[1]);
+    offer->m_offer->sendReceive("text/plain;charset=utf-8", fds[1]);
     close(fds[1]);
     wl_display_roundtrip(m_waylandState.display);
 
