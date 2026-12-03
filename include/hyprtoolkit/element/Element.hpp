@@ -19,6 +19,7 @@
 namespace Hyprtoolkit {
 
     struct SElementInternalData;
+    struct SDragEvent;
 
     using colorFn = std::function<CHyprColor()>;
 
@@ -84,6 +85,15 @@ namespace Hyprtoolkit {
         virtual void setTouchMotion(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchUp(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchCancel(std::function<void(const Input::STouchEvent&)>&& fn);
+
+        // this will make this element a drop target, then you get drag events while something is dragged over it.
+        // accept the offer in the enter or motion handler to get the drop
+        void setReceivesDrops(bool x);
+        void setDragEnter(std::function<void(const SDragEvent&)>&& fn);
+        void setDragMotion(std::function<void(const SDragEvent&)>&& fn);
+        void setDragLeave(std::function<void()>&& fn);
+        // the drag was dropped on this element. There's no leave after it
+        void setDrop(std::function<void(const SDragEvent&)>&& fn);
 
         // tooltips don't capture mouse input, parents keep receiving it
         virtual void setTooltip(std::string&&);

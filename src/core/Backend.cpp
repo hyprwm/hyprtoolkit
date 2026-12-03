@@ -513,7 +513,8 @@ void CBackend::doOnReadable(Hyprutils::OS::CFileDescriptor fd, std::function<voi
     auto      source = m_eventLoop->addFD(std::move(fd), Hyprutils::EventLoop::eEventMask::READABLE,
                                           [fn = std::move(fn)](Hyprutils::EventLoop::IFDSource& self, Hyprutils::EventLoop::FdEventMask events) mutable {
                                          self.remove();
-                                         if (events & Hyprutils::EventLoop::eEventMask::READABLE)
+                                         // a pipe whose writer closed with nothing left only reports a hangup, reading it gives the EOF
+                                         if (events & (Hyprutils::EventLoop::eEventMask::READABLE | Hyprutils::EventLoop::eEventMask::HUP))
                                              fn();
                                           });
     if (!source)
