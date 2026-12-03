@@ -7,6 +7,9 @@
 #include <element/Element.hpp>
 #include <window/WaylandWindow.hpp>
 #include <core/InternalBackend.hpp>
+#include <core/platforms/WaylandPlatform.hpp>
+#include <dnd/WaylandDataOffer.hpp>
+#include <dnd/WaylandDragSource.hpp>
 
 #include "../tricks/Tricks.hpp"
 #include "../tricks/TestBackend.hpp"
@@ -52,7 +55,8 @@ class CDragAndDropTest : public testing::Test {
   protected:
     void SetUp() override {
         Tests::Tricks::createBackendSupport();
-        g_backend = makeShared<Tests::CTestBackend>();
+        m_backend = makeShared<Tests::CTestBackend>();
+        g_backend = m_backend;
 
         m_window                                = makeShared<CWaylandWindow>(SWindowCreationData{});
         m_window->m_self                        = m_window;
@@ -64,7 +68,9 @@ class CDragAndDropTest : public testing::Test {
 
     void TearDown() override {
         m_window.reset();
+        g_waylandPlatform.reset();
         g_backend.reset();
+        m_backend.reset();
     }
 
     SP<IElement> addTarget(const std::string& name, const CBox& box, const SP<IElement>& parent = nullptr) {
@@ -81,6 +87,7 @@ class CDragAndDropTest : public testing::Test {
         return el;
     }
 
+    SP<Tests::CTestBackend>  m_backend;
     SP<CWaylandWindow>       m_window;
     SP<CFakeOffer>           m_offer;
     std::vector<std::string> m_log;
@@ -163,4 +170,30 @@ TEST_F(CDragAndDropTest, windowSeesEveryDrag) {
 
     const std::vector<std::string> EXPECTED = {"enter 1 2", "motion 3 4", "leave", "enter 5 6", "drop 5 6"};
     EXPECT_EQ(m_log, EXPECTED);
+}
+
+TEST_F(CDragAndDropTest, droppingOnOurselvesSkipsThePipe) {
+    g_waylandPlatform               = makeUnique<CWaylandPlatform>();
+    g_waylandPlatform->m_dragSource = CWaylandDragSource::create(
+        makeShared<CCWlDataSource>(nullptr), SDragSourceData{.mimeTypes = {"text/plain", "text/uri-list"}, .provider = [](const std::string& mime) { return "data as " + mime; }});
+
+    const auto OFFER     = CWaylandDataOffer::create(nullptr);
+    OFFER->m_mimeTypes   = {"text/plain", "text/uri-list"};
+    OFFER->m_enterSerial = 1;
+
+    std::optional<std::string> uriList, other;
+    bool                       otherDone = false;
+    OFFER->receive("text/uri-list", [&uriList](std::optional<std::string>&& data) { uriList = std::move(data); });
+    OFFER->receive("image/png", [&](std::optional<std::string>&& data) {
+        other     = std::move(data);
+        otherDone = true;
+    });
+
+    // never right away, like from a pipe
+    EXPECT_FALSE(uriList);
+    m_backend->runIdles();
+
+    EXPECT_EQ(uriList, "data as text/uri-list");
+    EXPECT_TRUE(otherDone);
+    EXPECT_FALSE(other);
 }

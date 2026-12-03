@@ -1,4 +1,4 @@
-#include "AsyncRead.hpp"
+#include "PipeIO.hpp"
 
 #include <array>
 #include <cerrno>
@@ -54,4 +54,20 @@ static void readAvailable(const SP<SAsyncRead>& state) {
 
 void Hyprtoolkit::readAsync(Hyprutils::OS::CFileDescriptor&& fd, FAsyncReadCallback&& fn) {
     readAvailable(makeShared<SAsyncRead>(SAsyncRead{.fd = std::move(fd), .fn = std::move(fn)}));
+}
+
+bool Hyprtoolkit::writeAll(int fd, std::string_view data) {
+    size_t sent = 0;
+    while (sent < data.size()) {
+        const ssize_t N = write(fd, data.data() + sent, data.size() - sent);
+        if (N <= 0) {
+            if (N < 0 && errno == EINTR)
+                continue;
+            return false;
+        }
+
+        sent += sc<size_t>(N);
+    }
+
+    return true;
 }

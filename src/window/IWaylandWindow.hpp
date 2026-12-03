@@ -57,6 +57,7 @@ namespace Hyprtoolkit {
         virtual void                      setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor);
         virtual void                      resetIM();
         virtual void                      onPreRender();
+        virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
         void                              releaseWayland();
 
         std::vector<WP<IWindow>>          m_popups;

@@ -307,6 +307,14 @@ void IWaylandWindow::mouseAxis(const Input::SAxisEvent& e) {
     IToolkitWindow::mouseAxis(e);
 }
 
+SP<IDragSource> IWaylandWindow::startDrag(SDragSourceData&& data) {
+    // the compositor needs the button or finger to be down, otherwise it might ignore us without telling
+    if (!g_waylandPlatform || !m_waylandState.surface || !m_mouseIsDown)
+        return nullptr;
+
+    return g_waylandPlatform->startDrag(m_waylandState.surface, std::move(data));
+}
+
 void IWaylandWindow::setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor) {
     g_backendServices->textInput->activate(0, box, str, cursor);
 
