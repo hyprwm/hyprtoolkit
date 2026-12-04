@@ -1,5 +1,6 @@
 #include <hyprtoolkit/core/Backend.hpp>
 #include <hyprtoolkit/window/Window.hpp>
+#include <hyprtoolkit/window/ContextMenu.hpp>
 #include <hyprtoolkit/system/Icons.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/element/RowLayout.hpp>
@@ -37,6 +38,7 @@ static SP<CColumnLayoutElement> mainLayout;
 static SP<IWindow>              window;
 static SP<IWindow>              popup;
 static SP<CTextboxElement>      textbox;
+static SP<CContextMenu>         contextMenu;
 
 constexpr float                 SLIDER_HEIGHT = 10.F;
 
@@ -92,6 +94,33 @@ static void openPopup() {
     popup->open();
 
     popup->m_events.popupClosed.listenStatic([] { popup.reset(); });
+}
+
+static SP<CContextMenuItem> contextMenuItem(std::string&& name, const std::string& icon = "") {
+    auto builder = CContextMenuItemBuilder::begin()->name(std::string{name})->onActivated([name](SP<CContextMenuItem>) { std::println("Context menu: {}", name); });
+
+    if (!icon.empty())
+        builder->icon(backend->systemIcons()->lookupIcon(icon));
+
+    return builder->commence();
+}
+
+static void openContextMenu() {
+    if (!contextMenu) {
+        contextMenu = CContextMenuBuilder::begin()
+                          ->items({
+                              contextMenuItem("Copy", "edit-copy"),
+                              contextMenuItem("Paste", "edit-paste"),
+                              CContextMenuItem::separator(),
+                              contextMenuItem("Zoom in", "zoom-in"),
+                              contextMenuItem("Zoom out", "zoom-out"),
+                              CContextMenuItem::separator(),
+                              contextMenuItem("No icon here"),
+                          })
+                          ->commence();
+    }
+
+    contextMenu->open(window, window->cursorPos());
 }
 
 static void selectTextbox() {
@@ -188,6 +217,12 @@ int main(int argc, char** argv, char** envp) {
                        ->onMainClick([](SP<CButtonElement>) { toggleTextVisibility(); })
                        ->commence();
 
+    auto button5 = CButtonBuilder::begin()
+                       ->label("Show context menu")
+                       ->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})
+                       ->onMainClick([](SP<CButtonElement>) { openContextMenu(); })
+                       ->commence();
+
     auto checkbox  = stretchLayout("checkbox 1", CCheckboxBuilder::begin()->commence());
     auto checkbox2 = stretchLayout("checkbox 2", CCheckboxBuilder::begin()->commence());
 
@@ -257,6 +292,7 @@ int main(int argc, char** argv, char** envp) {
     mainLayout->addChild(button2);
     mainLayout->addChild(button3);
     mainLayout->addChild(button4);
+    mainLayout->addChild(button5);
     mainLayout->addChild(checkbox);
     mainLayout->addChild(checkbox2);
     mainLayout->addChild(radioRow);
