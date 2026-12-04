@@ -16,6 +16,7 @@
 #include "../../output/WaylandOutput.hpp"
 #include "../../screencopy/WaylandScreencopySession.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
+#include "../../helpers/Clipboard.hpp"
 #include "../../Macros.hpp"
 
 #include <aquamarine/allocator/Swapchain.hpp>
@@ -638,20 +639,26 @@ void CWaylandPlatform::initClipboard() {
     });
 }
 
-void CWaylandPlatform::setClipboard(const std::string& text) {
+void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.dataDevice)
         return;
 
-    m_waylandState.currentSourceText = text;
+    m_waylandState.currentSourceOffers = std::move(offers);
 
     m_waylandState.currentSource = makeShared<CCWlDataSource>(m_waylandState.dataDeviceManager->sendCreateDataSource());
 
-    m_waylandState.currentSource->sendOffer("text/plain");
-    m_waylandState.currentSource->sendOffer("text/plain;charset=utf-8");
-    m_waylandState.currentSource->sendOffer("UTF8_STRING");
+    for (const auto& offer : m_waylandState.currentSourceOffers) {
+        m_waylandState.currentSource->sendOffer(offer.mimeType.c_str());
+    }
 
-    m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* /*mime*/, int32_t fd) {
-        const auto& s    = m_waylandState.currentSourceText;
+    m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* mime, int32_t fd) {
+        const auto OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
+        if (OFFER == m_waylandState.currentSourceOffers.end()) {
+            close(fd);
+            return;
+        }
+
+        const auto& s    = OFFER->data;
         size_t      sent = 0;
         while (sent < s.size()) {
             ssize_t n = write(fd, s.data() + sent, s.size() - sent);
@@ -666,7 +673,7 @@ void CWaylandPlatform::setClipboard(const std::string& text) {
     });
 
     m_waylandState.currentSource->setCancelled([this](CCWlDataSource*) {
-        m_waylandState.currentSourceText.clear();
+        m_waylandState.currentSourceOffers.clear();
 
         // destroys this closure, has to be last
         m_waylandState.currentSource.reset();
@@ -679,7 +686,7 @@ void CWaylandPlatform::setClipboard(const std::string& text) {
 std::string CWaylandPlatform::readClipboard() {
     // we'd be reading a pipe only we can write to
     if (m_waylandState.currentSource)
-        return m_waylandState.currentSourceText;
+        return Clipboard::textOf(m_waylandState.currentSourceOffers).value_or("");
 
     auto& offer = m_waylandState.currentOffer;
     if (!offer)

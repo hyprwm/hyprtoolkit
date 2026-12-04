@@ -4,6 +4,7 @@
 
 #include "BackendContext.hpp"
 #include "platforms/WaylandPlatform.hpp"
+#include "../helpers/Clipboard.hpp"
 #include "../helpers/Env.hpp"
 
 #include <print>
@@ -16,6 +17,11 @@ IBackend::IBackend()  = default;
 
 ASP<CTimer> IBackend::addTimer(const TimerDuration& timeout, std::function<void()>&& fn) {
     return addTimer(timeout, [fn = std::move(fn)](ASP<CTimer>, void*) { fn(); }, nullptr);
+}
+
+void IClipboard::setData(std::vector<SClipboardOffer>&& offers) {
+    if (const auto TEXT = Clipboard::textOf(offers); TEXT)
+        setText(*TEXT);
 }
 
 SP<IClipboard> IBackend::clipboard() {
