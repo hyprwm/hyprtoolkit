@@ -291,11 +291,11 @@ bool CContextMenu::isOpen() const {
 void CContextMenu::activate(const SP<CContextMenuItem>& item) {
     // not from the popup's own input, closing it destroys what's handling it
     g_backend->addIdle([self = m_impl->self, item, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
-        if (!lifetime)
+        // whoever dropped the menu is likely gone too
+        if (!lifetime || !self)
             return;
 
-        if (self)
-            self->close();
+        self->close();
 
         if (item->m_data->onActivated)
             item->m_data->onActivated(item);
