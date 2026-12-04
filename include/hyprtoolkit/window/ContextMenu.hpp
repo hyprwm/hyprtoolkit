@@ -1,0 +1,110 @@
+#pragma once
+
+#include <hyprutils/math/Vector2D.hpp>
+#include <hyprutils/memory/SharedPtr.hpp>
+#include <hyprutils/memory/UniquePtr.hpp>
+#include <hyprutils/signal/Signal.hpp>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "../core/CoreMacros.hpp"
+
+namespace Hyprtoolkit {
+
+    class IWindow;
+    class ISystemIconDescription;
+    class CContextMenu;
+    class CContextMenuItem;
+    struct SContextMenuItemData;
+    struct SContextMenuData;
+    struct SContextMenuImpl;
+
+    using contextMenuActivatedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>)>;
+
+    class CContextMenuItemBuilder {
+      public:
+        ~CContextMenuItemBuilder() = default;
+
+        static Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> begin();
+
+        // required
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> name(std::string&&);
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
+
+        // once the menu is closed
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
+
+        // null without a name
+        Hyprutils::Memory::CSharedPointer<CContextMenuItem> commence();
+
+      private:
+        Hyprutils::Memory::CWeakPointer<CContextMenuItemBuilder> m_self;
+        Hyprutils::Memory::CUniquePointer<SContextMenuItemData>  m_data;
+
+        CContextMenuItemBuilder() = default;
+    };
+
+    class CContextMenuItem {
+      public:
+        ~CContextMenuItem();
+
+        // a line between groups of items
+        static Hyprutils::Memory::CSharedPointer<CContextMenuItem> separator();
+
+        HT_HIDDEN : CContextMenuItem(const SContextMenuItemData& data);
+        static Hyprutils::Memory::CSharedPointer<CContextMenuItem> create(const SContextMenuItemData& data);
+
+        Hyprutils::Memory::CWeakPointer<CContextMenuItem>          m_self;
+        Hyprutils::Memory::CUniquePointer<SContextMenuItemData>    m_data;
+    };
+
+    class CContextMenuBuilder {
+      public:
+        ~CContextMenuBuilder() = default;
+
+        static Hyprutils::Memory::CSharedPointer<CContextMenuBuilder> begin();
+        Hyprutils::Memory::CSharedPointer<CContextMenuBuilder>        items(std::vector<Hyprutils::Memory::CSharedPointer<CContextMenuItem>>&&);
+
+        Hyprutils::Memory::CSharedPointer<CContextMenu>               commence();
+
+      private:
+        Hyprutils::Memory::CWeakPointer<CContextMenuBuilder> m_self;
+        Hyprutils::Memory::CUniquePointer<SContextMenuData>  m_data;
+        Hyprutils::Memory::CWeakPointer<CContextMenu>        m_menu;
+
+        CContextMenuBuilder() = default;
+
+        friend class CContextMenu;
+    };
+
+    // a popup with a list of things to do, e.g. on a right click
+    class CContextMenu {
+      public:
+        ~CContextMenu();
+
+        // closes it if it's open
+        Hyprutils::Memory::CSharedPointer<CContextMenuBuilder> rebuild();
+
+        // at pos in parent, logical. Call it from an input handler, the popup grabs input with its serial.
+        // Replaces one that's open. Does nothing on embedded surfaces, or on a popup
+        void open(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, const Hyprutils::Math::Vector2D& pos);
+        void close();
+        bool isOpen() const;
+
+        struct {
+            // by anything: an item, a click outside, close()
+            Hyprutils::Signal::CSignalT<> closed;
+        } m_events;
+
+        HT_HIDDEN : CContextMenu(const SContextMenuData& data);
+        static Hyprutils::Memory::CSharedPointer<CContextMenu> create(const SContextMenuData& data);
+
+        void                                                   replaceData(const SContextMenuData& data);
+        void                                                   buildContent();
+        void                                                   activate(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
+
+        Hyprutils::Memory::CUniquePointer<SContextMenuImpl>    m_impl;
+    };
+};
