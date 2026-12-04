@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprtoolkit/types/PointerShape.hpp>
+#include <hyprtoolkit/core/BackendServices.hpp>
 #include <hyprtoolkit/core/Input.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
 #include <hyprtoolkit/core/Screencopy.hpp>
@@ -65,7 +66,7 @@ namespace Hyprtoolkit {
         bool                         dispatchEvents();
         void                         releaseProxies();
 
-        void                         setClipboard(const std::string& text);
+        void                         setClipboard(std::vector<SClipboardOffer>&& offers);
         std::string                  readClipboard();
 
         SP<IWaylandWindow>           windowForSurf(wl_proxy* proxy);
@@ -138,7 +139,7 @@ namespace Hyprtoolkit {
             std::vector<Hyprutils::Memory::CSharedPointer<CCWlDataOffer>>             pendingOffers;
             Hyprutils::Memory::CSharedPointer<CCWlDataOffer>                          currentOffer;
             Hyprutils::Memory::CSharedPointer<CCWlDataSource>                         currentSource;
-            std::string                                                               currentSourceText;
+            std::vector<SClipboardOffer>                                              currentSourceOffers;
 
             // control
             bool initialized  = false;

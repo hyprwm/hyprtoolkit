@@ -39,12 +39,22 @@ namespace Hyprtoolkit {
         virtual void enterLoop() = 0;
     };
 
+    struct SClipboardOffer {
+        // e.g. "image/png"
+        std::string          mimeType;
+        std::vector<uint8_t> data;
+    };
+
     class IClipboard {
       public:
         virtual ~IClipboard() = default;
 
         virtual void        setText(const std::string& text) = 0;
         virtual std::string getText()                        = 0;
+
+        // the same thing in a few formats, e.g. an image and its path. Whoever pastes picks one.
+        // Unless it's overridden, only the text in it is copied, with setText()
+        virtual void setData(std::vector<SClipboardOffer>&& offers);
     };
 
     class ITextInput {

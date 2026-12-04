@@ -18,6 +18,7 @@
 #include "../palette/ConfigManager.hpp"
 #include "../system/Icons.hpp"
 #include "../sessionLock/WaylandSessionLock.hpp"
+#include "../helpers/Clipboard.hpp"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -34,8 +35,12 @@ class CWaylandClipboard final : public IClipboard {
   public:
     // the app can hold on to this past the backend
     void setText(const std::string& text) override {
+        setData(Clipboard::textOffers(text));
+    }
+
+    void setData(std::vector<SClipboardOffer>&& offers) override {
         if (g_waylandPlatform)
-            g_waylandPlatform->setClipboard(text);
+            g_waylandPlatform->setClipboard(std::move(offers));
     }
 
     std::string getText() override {
