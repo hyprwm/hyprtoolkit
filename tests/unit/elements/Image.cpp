@@ -1,4 +1,7 @@
 #include <gtest/gtest.h>
+#include "../tricks/Tricks.hpp"
+#include <system/Icons.hpp>
+#include <element/Element.hpp>
 
 #include <element/image/Image.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
@@ -130,6 +133,55 @@ TEST(Element, imageRecognizesScalablePaths) {
 
     image.data.path = "image.svg";
     EXPECT_TRUE(image.scalable());
+}
+
+// Bitmap textures can be shared across display scales and element sizes,
+// but different artwork must retain separate cache entries.
+TEST(Element, bitmapIconCacheReusesTextureAcrossSizes) {
+    Tests::Tricks::createBackendSupport();
+    const auto ICON  = makeShared<CSystemIconDescription>();
+    ICON->m_bestPath = "large.png";
+    SImageImpl image;
+    image.data.icon       = ICON;
+    const auto IMAGE      = CImageBuilder::begin()->icon(ICON)->commence();
+    image.self            = IMAGE;
+    IMAGE->impl->position = {0, 0, 16, 16};
+    const auto ORIGINAL   = image.getCacheString();
+    EXPECT_NE(ORIGINAL.find("large.png"), std::string::npos);
+    EXPECT_FALSE(image.scalable());
+
+    image.lastScale = 2.F;
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+    IMAGE->impl->position = {0, 0, 64, 64};
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+
+    ICON->m_bestPath = "other.png";
+    EXPECT_NE(image.getCacheString(), ORIGINAL);
+}
+
+TEST(Element, svgIconCacheTracksRenderedSize) {
+    Tests::Tricks::createBackendSupport();
+    const auto ICON  = makeShared<CSystemIconDescription>();
+    ICON->m_bestPath = "app.svg";
+    ICON->m_scalable = true;
+    SImageImpl image;
+    image.data.icon       = ICON;
+    const auto IMAGE      = CImageBuilder::begin()->icon(ICON)->commence();
+    image.self            = IMAGE;
+    IMAGE->impl->position = {0, 0, 16, 16};
+    const auto ORIGINAL   = image.getCacheString();
+    EXPECT_TRUE(image.scalable());
+
+    image.lastScale   = 2.F;
+    const auto SCALED = image.getCacheString();
+    EXPECT_NE(SCALED, ORIGINAL);
+    image.lastScale = 1.F;
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+    IMAGE->impl->position = {0, 0, 32, 32};
+    EXPECT_EQ(image.getCacheString(), SCALED);
+
+    ICON->m_bestPath = "other.svg";
+    EXPECT_NE(image.getCacheString(), SCALED);
 }
 
 class CImageLoadTest : public testing::Test {

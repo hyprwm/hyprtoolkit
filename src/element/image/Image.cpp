@@ -27,6 +27,9 @@ CImageElement::CImageElement(const SImageData& data) : IElement(), m_impl(makeUn
 }
 
 void CImageElement::paint() {
+    if (impl->window)
+        m_impl->lastScale = impl->window->scale();
+
     if (m_impl->failed)
         return;
 
@@ -41,10 +44,7 @@ void CImageElement::paint() {
         return;
     }
 
-    if (impl->window)
-        m_impl->lastScale = impl->window->scale();
-
-    if (m_impl->scalable() && m_impl->preferredSvgSize() != m_impl->size && !m_impl->waitingForTex) {
+    if (m_impl->scalable() && m_impl->preferredSvgSize() != m_impl->lastRequestedSize && !m_impl->waitingForTex) {
         renderTex();
         assetToUse = m_impl->oldCacheEntry;
     }
@@ -72,7 +72,8 @@ void CImageElement::renderTex() {
         return;
     }
 
-    const auto CACHE_STR = m_impl->getCacheString();
+    m_impl->lastRequestedSize = m_impl->preferredSvgSize();
+    const auto CACHE_STR      = m_impl->getCacheString();
 
     // embedded data has no identity, its buffer can be reused for another image
     const bool CACHEABLE = m_impl->data.data.empty();
@@ -102,7 +103,7 @@ void CImageElement::renderTex() {
 
         m_impl->lastData = m_impl->data.data.data();
     } else if (!m_impl->data.icon) {
-        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path);
+        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path, m_impl->preferredSvgSize());
         REQUEST->path     = m_impl->data.path;
         m_impl->lastPath  = m_impl->data.path;
     } else {
@@ -223,9 +224,12 @@ std::string SImageImpl::getCacheString() {
     if (!data.icon)
         return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode)) :
                                              std::format("{}-{}", data.path, sc<int>(data.fitMode));
-    else
-        return std::format("icon-{}-{}x{}-{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->m_bestPath, preferredSvgSize().x, preferredSvgSize().y,
-                           sc<int>(data.fitMode));
+
+    const auto ICON = reinterpretPointerCast<CSystemIconDescription>(data.icon);
+    if (ICON->scalable())
+        return std::format("icon-{}-{}x{}-{}", ICON->m_bestPath, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode));
+
+    return std::format("icon-{}-{}", ICON->m_bestPath, sc<int>(data.fitMode));
 }
 
 bool SImageImpl::scalable() const {
