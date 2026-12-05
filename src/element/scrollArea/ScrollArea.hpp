@@ -14,6 +14,7 @@ namespace Hyprtoolkit {
         bool                      blockUserScroll = false;
         bool                      showScrollbar   = false;
         Hyprutils::Math::Vector2D currentScroll;
+        std::function<void(Hyprutils::Memory::CSharedPointer<CScrollAreaElement>, const Hyprutils::Math::Vector2D&)> onScrolled;
     };
 
     // one draggable scrollbar (track + thumb) living in the element tree, so it can take input
@@ -53,7 +54,24 @@ namespace Hyprtoolkit {
         SScrollbar             vbar;
         SScrollbar             hbar;
 
-        void                   clampMaxScroll();
+        // what to scroll to on the next layout
+        WP<IElement>                         revealElement;
+        std::optional<Hyprutils::Math::CBox> revealBox;
+
+        void                                 clampMaxScroll();
+
+        // tells the user if the scroll is different from what they last heard
+        void                      notifyScroll();
+        Hyprutils::Math::Vector2D notifiedScroll;
+
+        // scrolls to what's there to reveal
+        void applyReveal();
+
+        // the area left for the content: shown scrollbars get a gutter of their own, so the
+        // content never reaches under them, draws over them or takes their input
+        Hyprutils::Math::Vector2D viewport();
+        // places the content layer at the scroll offset and refreshes the max scroll
+        void layoutContent();
 
         // max scroll offset per axis, 0 on an axis whose content fits. cached so an off-frame
         // clamp (a wheel event between layouts) does not re-measure the content mid-reflow and

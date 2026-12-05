@@ -11,6 +11,7 @@
 
 #include "LogTypes.hpp"
 #include "BackendServices.hpp"
+#include "Screencopy.hpp"
 #include "SessionLock.hpp"
 #include "../palette/Palette.hpp"
 
@@ -20,6 +21,7 @@ namespace Hyprtoolkit {
     class IWindow;
     class IOutput;
     class CTimer;
+    class CRepeatingTimer;
     class ISystemIconFactory;
     struct SWindowCreationData;
 
@@ -69,6 +71,13 @@ namespace Hyprtoolkit {
         */
         virtual Hyprutils::Memory::CAtomicSharedPointer<CTimer>
         addTimer(const TimerDuration& timeout, std::function<void(Hyprutils::Memory::CAtomicSharedPointer<CTimer> self, void* data)> cb_, void* data, bool force = false) = 0;
+        Hyprutils::Memory::CAtomicSharedPointer<CTimer> addTimer(const TimerDuration& timeout, std::function<void()>&& fn);
+
+        /*
+            Add a timer func that's called every interval, until the timer is cancelled.
+            Same as with addTimer, the pointer doesn't need to be kept.
+        */
+        Hyprutils::Memory::CSharedPointer<CRepeatingTimer> addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn);
 
         /*
             Add an idle func. This fn will be executed as soon as possible, but
@@ -95,11 +104,39 @@ namespace Hyprtoolkit {
         */
         virtual std::expected<Hyprutils::Memory::CSharedPointer<ISessionLockState>, eSessionLockError> aquireSessionLock() = 0;
 
+        /*
+            Get the keyboard modifiers held right now, as a mask of Input::eKeyboardModifier.
+            Useful for mouse input, e.g. a ctrl+click. Embedded backends report what the host
+            told them with setModifiers().
+        */
+        virtual uint32_t currentModifiers() = 0;
+
+        /*
+            Get the clipboard. Null once the backend is destroyed.
+            Reading waits for whoever copied, so not on every frame.
+        */
+        Hyprutils::Memory::CSharedPointer<IClipboard> clipboard();
+
+        /*
+            Create a session to capture an output with, e.g. for a screenshot.
+            Nothing is captured until you call capture() on it. Keep the pointer, dropping it ends the session.
+            Never supported by embedded backends.
+        */
+        std::expected<Hyprutils::Memory::CSharedPointer<IScreencopySession>, eScreencopyError> createScreencopySession(const Hyprutils::Memory::CSharedPointer<IOutput>& output,
+                                                                                                                       const SScreencopyOptions& options = {});
+
         struct {
             /*
                 Get notified when a new output was added.
             */
             Hyprutils::Signal::CSignalT<Hyprutils::Memory::CSharedPointer<IOutput>> outputAdded;
+
+            /*
+                The palette changed, e.g. because the user edited the config. Colors update on their own,
+                this is for everything else. Call getPalette() again, the old one is stale.
+                Never emitted by embedded backends.
+            */
+            Hyprutils::Signal::CSignalT<> paletteChanged;
         } m_events;
 
       protected:

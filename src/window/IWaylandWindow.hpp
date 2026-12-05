@@ -17,6 +17,7 @@
 #include <text-input-unstable-v3.hpp>
 #include <linux-drm-syncobj-v1.hpp>
 #include <keyboard-shortcuts-inhibit-unstable-v1.hpp>
+#include <xdg-decoration-unstable-v1.hpp>
 
 #include <chrono>
 
@@ -52,10 +53,11 @@ namespace Hyprtoolkit {
         virtual SP<IWindow>               openPopup(const SWindowCreationData& data);
         virtual void                      mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseButton(const Input::eMouseButton button, bool state);
-        virtual void                      mouseAxis(const Input::eAxisAxis axis, float delta);
+        virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor);
         virtual void                      resetIM();
         virtual void                      onPreRender();
+        virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
         void                              releaseWayland();
 
         std::vector<WP<IWindow>>          m_popups;
@@ -79,6 +81,7 @@ namespace Hyprtoolkit {
             SP<CCZwpKeyboardShortcutsInhibitorV1>   shortcutsInhibitor;
             SP<CCXdgSurface>                        xdgSurface;
             SP<CCXdgToplevel>                       xdgToplevel;
+            SP<CCZxdgToplevelDecorationV1>          xdgDecoration;
             SP<CCWlCallback>                        frameCallback;
             SP<CCWpLinuxDrmSyncobjSurfaceV1>        syncobjSurf;
 

@@ -4,7 +4,11 @@
 #include <hyprutils/signal/Signal.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 
+#include <functional>
+
+#include "../core/CoreMacros.hpp"
 #include "../core/Input.hpp"
+#include "../core/DragAndDrop.hpp"
 
 namespace Hyprtoolkit {
     class IElement;
@@ -32,6 +36,31 @@ namespace Hyprtoolkit {
         HT_RESIZE_EDGE_BOTTOM_RIGHT = 10,
     };
 
+    // matches zwlr_layer_shell_v1.layer
+    enum eLayer : uint32_t {
+        HT_LAYER_BACKGROUND = 0,
+        HT_LAYER_BOTTOM     = 1,
+        HT_LAYER_TOP        = 2,
+        HT_LAYER_OVERLAY    = 3,
+    };
+
+    // matches zwlr_layer_surface_v1.anchor; combine with bitwise or
+    enum eLayerAnchor : uint32_t {
+        HT_LAYER_ANCHOR_NONE   = 0,
+        HT_LAYER_ANCHOR_TOP    = 1,
+        HT_LAYER_ANCHOR_BOTTOM = 2,
+        HT_LAYER_ANCHOR_LEFT   = 4,
+        HT_LAYER_ANCHOR_RIGHT  = 8,
+        HT_LAYER_ANCHOR_ALL    = 15,
+    };
+
+    // matches zwlr_layer_surface_v1.keyboard_interactivity
+    enum eLayerKeyboard : uint32_t {
+        HT_LAYER_KEYBOARD_NONE      = 0,
+        HT_LAYER_KEYBOARD_EXCLUSIVE = 1,
+        HT_LAYER_KEYBOARD_ON_DEMAND = 2,
+    };
+
     class CWindowBuilder {
       public:
         ~CWindowBuilder() = default;
@@ -57,15 +86,19 @@ namespace Hyprtoolkit {
         // only for HT_WINDOW_LAYER
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> marginTopLeft(const Hyprutils::Math::Vector2D&);
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> marginBottomRight(const Hyprutils::Math::Vector2D&);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> layer(uint32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> anchor(uint32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveEdge(uint32_t);
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> layer(uint32_t);         // eLayer
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> anchor(uint32_t);        // eLayerAnchor
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveEdge(uint32_t); // eLayerAnchor
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> exclusiveZone(int32_t);
-        Hyprutils::Memory::CSharedPointer<CWindowBuilder> kbInteractive(uint32_t);
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> kbInteractive(uint32_t); // eLayerKeyboard
 
         // only for HT_WINDOW_TOPLEVEL: request a keyboard shortcuts inhibitor so the compositor does
         // not fire its global keybinds while this window is focused. useful for modal prompts.
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> inhibitShortcuts(bool);
+
+        // only for HT_WINDOW_TOPLEVEL: ask the compositor to decorate the window (default true).
+        // false requests client-side mode, which, as hyprtoolkit draws no decorations, means an undecorated window.
+        Hyprutils::Memory::CSharedPointer<CWindowBuilder> serverSideDecorations(bool);
 
         // only for HT_WINDOW_POPUP
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> parent(const Hyprutils::Memory::CSharedPointer<IWindow>& parent);
@@ -101,6 +134,14 @@ namespace Hyprtoolkit {
         // serial is fresh. no-op for layer, lock, popup.
         virtual void startInteractiveResize(eResizeEdge edges) {}
 
+        // sees key events before anything else. Return true to consume one: neither
+        // m_events.keyboardKey nor the focused element will get it.
+        virtual void setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {}
+
+        // change the window title. persists across close() / open().
+        // no-op for layer, lock, popup.
+        virtual void setTitle(const std::string& title) {}
+
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> resized;
@@ -119,6 +160,13 @@ namespace Hyprtoolkit {
 
             // (global) mouse button events, whatever is under the cursor
             Hyprutils::Signal::CSignalT<Input::eMouseButton, bool> mouseButton;
+
+            // (global) drag and drop over this window. These only watch, accepting is up to drop target elements.
+            // to make the whole window a target, make the root element one. Drops come even if nothing accepted
+            Hyprutils::Signal::CSignalT<SDragEvent> dragEnter;
+            Hyprutils::Signal::CSignalT<SDragEvent> dragMotion;
+            Hyprutils::Signal::CSignalT<>           dragLeave;
+            Hyprutils::Signal::CSignalT<SDragEvent> drop;
         } m_events;
 
         Hyprutils::Memory::CSharedPointer<IElement> m_rootElement;

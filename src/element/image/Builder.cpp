@@ -6,18 +6,28 @@ void SImageData::setPath(std::string&& value) {
     path = std::move(value);
     icon.reset();
     data.clear();
+    screencopy.reset();
 }
 
 void SImageData::setIcon(const SP<ISystemIconDescription>& value) {
     path.clear();
     icon = value;
     data.clear();
+    screencopy.reset();
 }
 
 void SImageData::setData(std::vector<uint8_t>&& value) {
     path.clear();
     icon.reset();
     data = std::move(value);
+    screencopy.reset();
+}
+
+void SImageData::setScreencopy(const SP<IScreencopyFrame>& value) {
+    path.clear();
+    icon.reset();
+    data.clear();
+    screencopy = value;
 }
 
 SP<CImageBuilder> CImageBuilder::begin() {
@@ -48,6 +58,10 @@ SP<CImageBuilder> CImageBuilder::fitMode(eImageFitMode x) {
 }
 
 SP<CImageBuilder> CImageBuilder::rounding(int x) {
+    return rounding(SCornerRadii{x, x, x, x});
+}
+
+SP<CImageBuilder> CImageBuilder::rounding(const SCornerRadii& x) {
     m_data->rounding = x;
     return m_self.lock();
 }
@@ -62,8 +76,18 @@ SP<CImageBuilder> CImageBuilder::data(std::vector<uint8_t>&& x) {
     return m_self.lock();
 }
 
+SP<CImageBuilder> CImageBuilder::screencopy(const SP<IScreencopyFrame>& x) {
+    m_data->setScreencopy(x);
+    return m_self.lock();
+}
+
 SP<CImageBuilder> CImageBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
+    return m_self.lock();
+}
+
+SP<CImageBuilder> CImageBuilder::onLoaded(imageLoadedFn&& fn) {
+    m_data->onLoaded = std::move(fn);
     return m_self.lock();
 }
 

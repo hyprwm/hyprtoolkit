@@ -16,9 +16,32 @@ namespace Hyprtoolkit::Input {
         MOUSE_BUTTON_FORWARD,
     };
 
+    struct SMouseButtonEvent {
+        eMouseButton              button = MOUSE_BUTTON_UNKNOWN;
+        bool                      down   = true;
+        Hyprutils::Math::Vector2D local;
+        uint32_t                  modMask    = 0; // eKeyboardModifier
+        uint32_t                  clickCount = 1; // 2 for a double click, 3 for a triple click...
+    };
+
     enum eAxisAxis : uint8_t {
         AXIS_AXIS_HORIZONTAL,
         AXIS_AXIS_VERTICAL,
+    };
+
+    enum eAxisSource : uint8_t {
+        AXIS_SOURCE_UNKNOWN,
+        AXIS_SOURCE_WHEEL,
+        AXIS_SOURCE_FINGER,
+        AXIS_SOURCE_CONTINUOUS,
+        AXIS_SOURCE_WHEEL_TILT,
+    };
+
+    struct SAxisEvent {
+        eAxisAxis   axis     = AXIS_AXIS_VERTICAL;
+        float       delta    = 0.F;
+        int32_t     value120 = 0; // wheel steps, 120 per notch. 0 if not known
+        eAxisSource source   = AXIS_SOURCE_UNKNOWN;
     };
 
     enum eKeyboardModifier : uint8_t {

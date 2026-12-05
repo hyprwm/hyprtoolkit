@@ -28,8 +28,7 @@ class CShader {
     GLint   fullSize              = -1;
     GLint   fullSizeUntransformed = -1;
     GLint   axisAligned           = -1;
-    GLint   radius                = -1;
-    GLint   radiusOuter           = -1;
+    GLint   radii                 = -1;
     GLint   roundingPower         = -1;
 
     GLint   thick = -1;

@@ -26,7 +26,7 @@ void CPositioner::position(SP<IElement> element, const CBox& box, const Hyprutil
 }
 
 void CPositioner::positionChildren(SP<IElement> element, const SRepositionData& data) {
-    const auto C        = element->impl->children;
+    const auto C        = element->impl->visibleChildren();
     const auto BOX      = element->impl->position.copy().translate(data.offset);
     const auto CLIP_BOX = CBox{BOX.pos(), {data.growX ? 99999999 : BOX.width, data.growY ? 99999999 : BOX.height}};
 

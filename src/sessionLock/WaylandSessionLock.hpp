@@ -15,6 +15,7 @@ namespace Hyprtoolkit {
         ~CWaylandSessionLockState() = default;
 
         virtual void                         unlock();
+        virtual bool                         locked();
 
         void                                 onOutputRemoved(uint32_t outputHandle);
 

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -44,12 +45,22 @@ IElement::IElement() {
         if (impl->userFns.mouseButton)
             impl->userFns.mouseButton(button, down);
     });
-    impl->m_externalEvents.mouseAxis.listenStatic([this](Input::eAxisAxis axis, float delta) {
+    impl->m_externalEvents.mouseButton2.listenStatic([this](Input::SMouseButtonEvent event) {
+        if (!impl->userRequestedMouseInput)
+            return;
+
+        if (impl->userFns.mouseButton2)
+            impl->userFns.mouseButton2(event);
+    });
+    impl->m_externalEvents.mouseAxis.listenStatic([this](Input::SAxisEvent event) {
         if (!impl->userRequestedMouseInput)
             return;
 
         if (impl->userFns.mouseAxis)
-            impl->userFns.mouseAxis(axis, delta);
+            impl->userFns.mouseAxis(event.axis, event.delta);
+
+        if (impl->userFns.mouseAxis2)
+            impl->userFns.mouseAxis2(event);
     });
     impl->m_externalEvents.touchDown.listenStatic([this](Input::STouchEvent event) {
         if (impl->userFns.touchDown)
@@ -66,6 +77,22 @@ IElement::IElement() {
     impl->m_externalEvents.touchCancel.listenStatic([this](Input::STouchEvent event) {
         if (impl->userFns.touchCancel)
             impl->userFns.touchCancel(event);
+    });
+    impl->m_externalEvents.dragEnter.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.dragEnter)
+            impl->userFns.dragEnter(event);
+    });
+    impl->m_externalEvents.dragMotion.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.dragMotion)
+            impl->userFns.dragMotion(event);
+    });
+    impl->m_externalEvents.dragLeave.listenStatic([this]() {
+        if (impl->userFns.dragLeave)
+            impl->userFns.dragLeave();
+    });
+    impl->m_externalEvents.drop.listenStatic([this](SDragEvent event) {
+        if (impl->userFns.drop)
+            impl->userFns.drop(event);
     });
 }
 
@@ -112,13 +139,18 @@ std::optional<Hyprutils::Math::Vector2D> IElement::maximumSize(const Hyprutils::
 }
 
 void IElement::setGrow(bool grow) {
-    impl->growH = grow;
-    impl->growV = grow;
+    setGrow(grow, grow);
 }
 
 void IElement::setGrow(bool growH, bool growV) {
+    if (impl->growH == growH && impl->growV == growV)
+        return;
+
     impl->growH = growH;
     impl->growV = growV;
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
 }
 
 static void installOpacityAnimation(IElement* element, const SAnimation& animation) {
@@ -210,10 +242,18 @@ void IElement::addChild(Hyprutils::Memory::CSharedPointer<IElement> child) {
     if (std::ranges::find(impl->children, child) != impl->children.end())
         return;
 
-    child->impl->parent = impl->self.lock();
-    child->impl->window = impl->window;
-    child->impl->breadthfirst([w = impl->window.lock()](SP<IElement> e) { e->impl->setWindow(w); });
-    impl->children.emplace_back(child);
+    impl->attachChild(child, impl->children.size());
+}
+
+void IElement::insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index) {
+    const auto IT = std::ranges::find(impl->children, child);
+    if (IT == impl->children.end()) {
+        impl->attachChild(child, index);
+        return;
+    }
+
+    impl->children.erase(IT);
+    impl->children.insert(impl->children.begin() + std::min(index, impl->children.size()), child);
 
     if (impl->window)
         impl->window->scheduleReposition(child);
@@ -234,15 +274,21 @@ void IElement::removeChild(Hyprutils::Memory::CSharedPointer<IElement> child) {
 }
 
 void IElement::clearChildren() {
+    if (impl->children.empty())
+        return;
+
     for (auto& c : impl->children) {
         c->impl->parent.reset();
         c->impl->breadthfirst([](SP<IElement> element) { element->impl->setWindow(nullptr); });
     }
     impl->children.clear();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
 }
 
 bool IElement::acceptsMouseInput() {
-    return impl->userRequestedMouseInput || impl->hasTooltip;
+    return impl->userRequestedMouseInput;
 }
 
 ePointerShape IElement::pointerShape() {
@@ -258,7 +304,33 @@ bool IElement::alwaysGetMouseInput() {
 }
 
 void IElement::setMargin(float thick) {
+    if (impl->margin == thick)
+        return;
+
     impl->margin = thick;
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
+}
+
+void IElement::setVisible(bool visible) {
+    if (impl->visible == visible)
+        return;
+
+    impl->visible = visible;
+
+    // showing up again isn't a move
+    impl->breadthfirst([](SP<IElement> e) { e->impl->hasBeenPresented = false; });
+
+    if (!impl->window)
+        return;
+
+    impl->damagePresentation();
+    impl->window->scheduleReposition(impl->self);
+}
+
+bool IElement::visible() const {
+    return impl->visible;
 }
 
 void IElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize) {
@@ -308,8 +380,26 @@ void IElement::setMouseButton(std::function<void(Input::eMouseButton, bool)>&& f
     impl->userFns.mouseButton = std::move(fn);
 }
 
+void IElement::setMouseButton2(std::function<void(const Input::SMouseButtonEvent&)>&& fn) {
+    impl->userFns.mouseButton2 = std::move(fn);
+}
+
 void IElement::setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn) {
     impl->userFns.mouseAxis = std::move(fn);
+}
+
+void IElement::setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn) {
+    impl->userFns.mouseAxis2 = std::move(fn);
+}
+
+void IElement::setPointerShape(std::optional<ePointerShape> shape) {
+    if (impl->userPointerShape == shape)
+        return;
+
+    impl->userPointerShape = shape;
+
+    if (impl->window && impl->window->m_mainHoverElement && impl->window->m_mainHoverElement->m_el == impl->self)
+        impl->window->refreshCursor();
 }
 
 void IElement::setReceivesTouch(bool x) {
@@ -332,6 +422,33 @@ void IElement::setTouchCancel(std::function<void(const Input::STouchEvent&)>&& f
     impl->userFns.touchCancel = std::move(fn);
 }
 
+void IElement::setReceivesDrops(bool x) {
+    impl->userRequestedDrops = x;
+}
+
+void IElement::setDragEnter(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.dragEnter = std::move(fn);
+}
+
+void IElement::setDragMotion(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.dragMotion = std::move(fn);
+}
+
+void IElement::setDragLeave(std::function<void()>&& fn) {
+    impl->userFns.dragLeave = std::move(fn);
+}
+
+void IElement::setDrop(std::function<void(const SDragEvent&)>&& fn) {
+    impl->userFns.drop = std::move(fn);
+}
+
+SP<IDragSource> IElement::startDrag(SDragSourceData&& data) {
+    if (!impl->window)
+        return nullptr;
+
+    return impl->window->startDrag(std::move(data));
+}
+
 void IElement::setRepositioned(std::function<void()>&& fn) {
     impl->userFns.repositioned = std::move(fn);
 }
@@ -352,6 +469,18 @@ bool IElement::positioningDependsOnChild() {
 
 CBox IElement::opaqueBox() {
     return {};
+}
+
+void IElement::refreshColors() {
+    impl->breadthfirst([](SP<IElement> e) { e->recheckColor(); });
+    impl->damagePresentation();
+}
+
+Vector2D IElement::measure(const Vector2D& maxSize) {
+    if (const auto PREFERRED = preferredSize(maxSize, false); PREFERRED)
+        return *PREFERRED;
+
+    return minimumSize(maxSize).value_or(Vector2D{});
 }
 
 void IElement::forceReposition() {
@@ -423,10 +552,42 @@ void SElementInternalData::setWindow(SP<IToolkitWindow> w) {
         w->scheduleReposition(self);
 }
 
+void SElementInternalData::attachChild(SP<IElement> child, size_t index) {
+    child->impl->parent = self;
+    child->impl->window = window;
+    child->impl->breadthfirst([w = window.lock()](SP<IElement> e) { e->impl->setWindow(w); });
+    children.insert(children.begin() + std::min(index, children.size()), child);
+
+    if (window)
+        window->scheduleReposition(child);
+}
+
 void SElementInternalData::damageEntire() {
     if (!window)
         return;
     window->damage(position.copy().expand(2));
+}
+
+bool SElementInternalData::shown() const {
+    if (!visible)
+        return false;
+
+    auto current = parent;
+    while (current) {
+        if (!current->impl->visible)
+            return false;
+
+        current = current->impl->parent;
+    }
+
+    return true;
+}
+
+std::vector<SP<IElement>> SElementInternalData::visibleChildren() const {
+    std::vector<SP<IElement>> result;
+    result.reserve(children.size());
+    std::ranges::copy_if(children, std::back_inserter(result), [](const auto& e) { return e->impl->visible; });
+    return result;
 }
 
 static CBox applyBoxTransform(CBox box, const CBox& from, const CBox& to) {
@@ -538,7 +699,7 @@ void SElementInternalData::setFailedPositioning(bool set) {
 
 Vector2D SElementInternalData::maxChildSize(const Vector2D& parent, bool grow) {
     Vector2D max;
-    for (const auto& e : children) {
+    for (const auto& e : visibleChildren()) {
         auto size = e->preferredSize(parent, grow);
         if (!size)
             size = e->minimumSize(parent);

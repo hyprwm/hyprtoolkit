@@ -46,6 +46,7 @@ namespace Hyprtoolkit {
 
     struct SComboboxData {
         std::vector<std::string>                                                         items       = {"Item A", "Item B"};
+        bool                                                                             markup      = true;
         size_t                                                                           currentItem = 0;
         std::function<void(Hyprutils::Memory::CSharedPointer<CComboboxElement>, size_t)> onChanged;
         CDynamicSize                                                                     size{CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {}};

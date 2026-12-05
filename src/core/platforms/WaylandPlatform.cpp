@@ -4,6 +4,7 @@
 #include <array>
 #include <ranges>
 #include <hyprutils/memory/Casts.hpp>
+#include <hyprutils/os/FileDescriptor.hpp>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "../InternalBackend.hpp"
@@ -13,23 +14,49 @@
 #include "../../window/WaylandLayer.hpp"
 #include "../../window/WaylandLockSurface.hpp"
 #include "../../output/WaylandOutput.hpp"
+#include "../../screencopy/WaylandScreencopySession.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
+#include "../../helpers/Clipboard.hpp"
+#include "../../dnd/WaylandDataOffer.hpp"
+#include "../../dnd/WaylandDragSource.hpp"
+#include "../../helpers/PipeIO.hpp"
 #include "../../Macros.hpp"
 
+#include <aquamarine/allocator/Swapchain.hpp>
+#include <aquamarine/backend/Null.hpp>
+
 #include <xf86drm.h>
+#include <csignal>
 #include <cstring>
 #include <sys/mman.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
+
+// the UI is blocked while waiting on whoever owns the selection
+constexpr int      CLIPBOARD_TIMEOUT_MS = 1000;
 
 static std::string fourccToName(uint32_t drmFormat) {
     auto        fmt  = drmGetFormatName(drmFormat);
     std::string name = fmt ? fmt : "unknown";
     free(fmt);
     return name;
+}
+
+// whoever we send the clipboard to can close the pipe early. This is a handler and not SIG_IGN,
+// because that'd be inherited by everything the app launches.
+static void surviveSigpipe() {
+    struct sigaction current = {};
+    if (sigaction(SIGPIPE, nullptr, &current) != 0 || current.sa_handler != SIG_DFL)
+        return;
+
+    struct sigaction action = {};
+    action.sa_handler       = [](int) { ; };
+    action.sa_flags         = SA_RESTART;
+    sigaction(SIGPIPE, &action, nullptr);
 }
 
 bool CWaylandPlatform::attempt() {
@@ -111,15 +138,31 @@ bool CWaylandPlatform::attempt() {
         } else if (NAME == wl_output_interface.name) {
             auto newOutput = makeShared<CWaylandOutput>(BIND(&wl_output_interface, 4), id);
             m_outputs.emplace_back(newOutput);
+            if (m_waylandState.xdgOutputMgr)
+                newOutput->initXdgOutput(m_waylandState.xdgOutputMgr);
+
             wl_display_roundtrip(m_waylandState.display); // sync display. We emit a new event where the user expects full data. this is not a common event, sync is ok.
             if (m_waylandState.initialized)
                 g_backend->m_events.outputAdded.emit(newOutput);
+        } else if (NAME == zxdg_output_manager_v1_interface.name) {
+            m_waylandState.xdgOutputMgr = makeShared<CCZxdgOutputManagerV1>(BIND(&zxdg_output_manager_v1_interface, 3));
+            for (const auto& o : m_outputs) {
+                o->initXdgOutput(m_waylandState.xdgOutputMgr);
+            }
+
+            wl_display_roundtrip(m_waylandState.display); // same as for outputs
         } else if (NAME == ext_session_lock_manager_v1_interface.name) {
             m_waylandState.sessionLock = makeShared<CCExtSessionLockManagerV1>(BIND(&ext_session_lock_manager_v1_interface, 1));
         } else if (NAME == wl_data_device_manager_interface.name) {
             m_waylandState.dataDeviceManager = makeShared<CCWlDataDeviceManager>(BIND(&wl_data_device_manager_interface, 3));
         } else if (NAME == zwp_keyboard_shortcuts_inhibit_manager_v1_interface.name) {
             m_waylandState.shortcutsInhibitMgr = makeShared<CCZwpKeyboardShortcutsInhibitManagerV1>(BIND(&zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1));
+        } else if (NAME == zxdg_decoration_manager_v1_interface.name) {
+            m_waylandState.xdgDecorationMgr = makeShared<CCZxdgDecorationManagerV1>(BIND(&zxdg_decoration_manager_v1_interface, 1));
+        } else if (NAME == ext_output_image_capture_source_manager_v1_interface.name) {
+            m_waylandState.captureSourceMgr = makeShared<CCExtOutputImageCaptureSourceManagerV1>(BIND(&ext_output_image_capture_source_manager_v1_interface, 1));
+        } else if (NAME == ext_image_copy_capture_manager_v1_interface.name) {
+            m_waylandState.copyCaptureMgr = makeShared<CCExtImageCopyCaptureManagerV1>(BIND(&ext_image_copy_capture_manager_v1_interface, 1));
         }
     });
     m_waylandState.registry->setGlobalRemove([this](CCWlRegistry* r, uint32_t id) {
@@ -146,7 +189,7 @@ bool CWaylandPlatform::attempt() {
         initIM();
 
     if (m_waylandState.dataDeviceManager)
-        initClipboard();
+        initDataDevice();
 
     dispatchEvents();
 
@@ -161,17 +204,18 @@ bool CWaylandPlatform::attempt() {
 CWaylandPlatform::~CWaylandPlatform() {
     m_outputs.clear();
 
-    if (m_drmState.fd >= 0)
+    // the allocator closes it, if there is one
+    if (m_drmState.fd >= 0 && !m_allocator)
         close(m_drmState.fd);
 
-    if (m_waylandState.seatState.xkbState)
-        xkb_state_unref(m_waylandState.seatState.xkbState);
-    if (m_waylandState.seatState.xkbKeymap)
-        xkb_keymap_unref(m_waylandState.seatState.xkbKeymap);
+    freeKeymap();
+
     if (m_waylandState.seatState.xkbContext)
         xkb_context_unref(m_waylandState.seatState.xkbContext);
 
     const auto DPY = m_waylandState.display;
+    m_drag         = {};
+    m_dragSource   = nullptr;
     m_waylandState = {};
     if (DPY)
         wl_display_disconnect(DPY);
@@ -194,7 +238,22 @@ void CWaylandPlatform::releaseProxies() {
         lock->m_lock.reset();
     }
 
+    for (const auto& s : m_screencopySessions) {
+        if (const auto session = s.lock())
+            session->releaseWayland();
+    }
+
+    // apps can keep drag offers and sources around
+    for (const auto& o : m_dataOffers) {
+        if (const auto offer = o.lock())
+            offer->releaseWayland();
+    }
+
+    if (m_dragSource)
+        m_dragSource->releaseWayland();
+
     for (const auto& o : m_outputs) {
+        o->m_xdgOutput.reset();
         o->m_wlOutput.reset();
     }
 }
@@ -239,6 +298,9 @@ SP<IWaylandWindow> CWaylandPlatform::windowForSurf(wl_proxy* proxy) {
 
     if (m_sessionLockState) {
         for (const auto& w : m_sessionLockState->m_lockSurfaces) {
+            if (!w)
+                continue;
+
             if (w->m_waylandState.surface && w->m_waylandState.surface->resource() == proxy)
                 return w.lock();
         }
@@ -257,10 +319,34 @@ WP<CWaylandOutput> CWaylandPlatform::outputForHandle(uint32_t handle) {
 void CWaylandPlatform::initIM() {
     m_waylandState.textInput = makeShared<CCZwpTextInputV3>(m_waylandState.textInputManager->sendGetTextInput(m_waylandState.seat->resource()));
 
+    m_waylandState.textInput->setEnter([this](CCZwpTextInputV3* r, wl_proxy* surf) {
+        m_waylandState.imState.entered = true;
+        m_waylandState.imState.enabled = false;
+
+        // refreshing the preedit makes the element activate the IM for itself
+        const auto WINDOW = windowForSurf(surf);
+        if (const auto ELEMENT = WINDOW ? WINDOW->m_keyboardFocus.lock() : nullptr)
+            ELEMENT->imCommitNewText("");
+    });
+
+    m_waylandState.textInput->setLeave([this](CCZwpTextInputV3* r, wl_proxy* surf) {
+        if (m_waylandState.imState.enabled) {
+            r->sendDisable();
+            r->sendCommit();
+        }
+
+        m_waylandState.imState = {};
+
+        // we won't get a done for the preedit anymore
+        const auto WINDOW = windowForSurf(surf);
+        if (const auto ELEMENT = WINDOW ? WINDOW->m_keyboardFocus.lock() : nullptr)
+            ELEMENT->imCommitNewText("");
+    });
+
     m_waylandState.textInput->setPreeditString([this](CCZwpTextInputV3* r, const char* s, int32_t begin, int32_t end) {
         m_waylandState.imState.preeditBegin  = begin;
         m_waylandState.imState.preeditEnd    = end;
-        m_waylandState.imState.preeditString = s;
+        m_waylandState.imState.preeditString = s ? s : "";
     });
 
     m_waylandState.textInput->setDeleteSurroundingText([this](CCZwpTextInputV3* r, uint32_t bef, uint32_t aft) {
@@ -268,25 +354,34 @@ void CWaylandPlatform::initIM() {
         m_waylandState.imState.deleteBefore = bef;
     });
 
-    m_waylandState.textInput->setCommitString([this](CCZwpTextInputV3* r, const char* s) { m_waylandState.imState.commitString = s; });
+    m_waylandState.textInput->setCommitString([this](CCZwpTextInputV3* r, const char* s) { m_waylandState.imState.commitString = s ? s : ""; });
 
     m_waylandState.textInput->setDone([this](CCZwpTextInputV3* r, uint32_t serial) {
-        if (!m_currentWindow || !m_currentWindow->m_keyboardFocus)
+        auto& im = m_waylandState.imState;
+
+        // this is only valid for one done, anything still relevant is sent again
+        const auto COMMIT  = std::exchange(im.commitString, "");
+        const auto PREEDIT = std::exchange(im.preeditString, "");
+        im.preeditBegin    = 0;
+        im.preeditEnd      = 0;
+        im.deleteBefore    = 0;
+        im.deleteAfter     = 0;
+
+        // hold a ref: handlers can drop the last one
+        const auto ELEMENT = m_keyboardWindow ? m_keyboardWindow->m_keyboardFocus.lock() : nullptr;
+        if (!ELEMENT)
             return;
 
         // FIXME: this is incomplete. Very incomplete, but works for CJK IMEs just fine.
 
-        const auto NEW_STR = m_waylandState.imState.commitString;
-
-        if (NEW_STR.empty()) {
-            m_currentWindow->m_keyboardFocus->imCommitNewText(m_waylandState.imState.preeditString);
-            return;
+        if (!COMMIT.empty()) {
+            ELEMENT->imCommitNewText(COMMIT);
+            ELEMENT->imApplyText();
         }
 
-        m_waylandState.imState = {};
-
-        m_currentWindow->m_keyboardFocus->imCommitNewText(NEW_STR);
-        m_currentWindow->m_keyboardFocus->imApplyText();
+        // applying text already clears the previous preedit
+        if (COMMIT.empty() || !PREEDIT.empty())
+            ELEMENT->imCommitNewText(PREEDIT);
     });
 }
 
@@ -300,6 +395,8 @@ void CWaylandPlatform::initSeat() {
             m_waylandState.keyboard = makeShared<CCWlKeyboard>(m_waylandState.seat->sendGetKeyboard());
 
             m_waylandState.keyboard->setKeymap([this](CCWlKeyboard*, wl_keyboard_keymap_format format, int32_t fd, uint32_t size) {
+                const Hyprutils::OS::CFileDescriptor FD{fd};
+
                 if (!m_waylandState.seatState.xkbContext)
                     return;
 
@@ -308,17 +405,18 @@ void CWaylandPlatform::initSeat() {
                     return;
                 }
 
-                const char* buf = (const char*)mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+                const char* buf = (const char*)mmap(nullptr, size, PROT_READ, MAP_PRIVATE, FD.get(), 0);
                 if (buf == MAP_FAILED) {
                     g_logger->log(HT_LOG_ERROR, "wayland: failed to mmap xkb keymap: {}", errno);
                     return;
                 }
 
+                freeKeymap();
+
                 m_waylandState.seatState.xkbKeymap =
                     xkb_keymap_new_from_buffer(m_waylandState.seatState.xkbContext, buf, size - 1, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 
                 munmap((void*)buf, size);
-                close(fd);
 
                 if (!m_waylandState.seatState.xkbKeymap) {
                     g_logger->log(HT_LOG_ERROR, "wayland: failed to compile xkb keymap");
@@ -339,10 +437,13 @@ void CWaylandPlatform::initSeat() {
                 }
 
                 m_waylandState.seatState.xkbComposeState = xkb_compose_state_new(PCOMOPOSETABLE, XKB_COMPOSE_STATE_NO_FLAGS);
+
+                // the state holds its own ref
+                xkb_compose_table_unref(PCOMOPOSETABLE);
             });
 
             m_waylandState.keyboard->setModifiers([this](CCWlKeyboard* r, uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched, uint32_t mods_locked, uint32_t group) {
-                if (!m_waylandState.seatState.xkbContext)
+                if (!m_waylandState.seatState.xkbKeymap || !m_waylandState.seatState.xkbState)
                     return;
 
                 if (group != m_waylandState.seatState.currentLayer)
@@ -371,7 +472,10 @@ void CWaylandPlatform::initSeat() {
 #undef GET_MOD_STATE
             });
 
-            m_waylandState.keyboard->setKey([this](CCWlKeyboard* r, uint32_t serial, uint32_t time, uint32_t key, wl_keyboard_key_state state) { //
+            m_waylandState.keyboard->setKey([this](CCWlKeyboard* r, uint32_t serial, uint32_t time, uint32_t key, wl_keyboard_key_state state) {
+                if (state == WL_KEYBOARD_KEY_STATE_PRESSED)
+                    m_lastInputSerial = serial;
+
                 onKey(key, state == WL_KEYBOARD_KEY_STATE_PRESSED);
             });
 
@@ -403,11 +507,12 @@ void CWaylandPlatform::initSeat() {
 
                 Vector2D local = {wl_fixed_to_double(x), wl_fixed_to_double(y)};
 
+                // setting the cursor needs the serial of this enter
+                m_lastEnterSerial = serial;
                 setCursor(HT_POINTER_ARROW);
 
                 w->mouseEnter(local);
-                m_currentWindow   = w;
-                m_lastEnterSerial = serial;
+                m_currentWindow = w;
             });
 
             m_waylandState.pointer->setLeave([this](CCWlPointer* r, uint32_t serial, wl_proxy* surf) {
@@ -421,32 +526,66 @@ void CWaylandPlatform::initSeat() {
             });
 
             m_waylandState.pointer->setMotion([this](CCWlPointer* r, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
-                if (!m_currentWindow)
+                // hold a ref: handlers can drop the last one, e.g. closing a popup
+                const auto window = m_currentWindow.lock();
+                if (!window)
                     return;
 
                 Vector2D local = {wl_fixed_to_double(x), wl_fixed_to_double(y)};
 
-                m_currentWindow->mouseMove(local);
+                window->mouseMove(local);
             });
 
             m_waylandState.pointer->setButton([this](CCWlPointer* r, uint32_t serial, uint32_t time, uint32_t button, wl_pointer_button_state state) {
-                if (!m_currentWindow)
+                const auto window = m_currentWindow.lock();
+                if (!window)
                     return;
 
-                if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+                if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
                     m_lastPointerButtonPressSerial = serial;
+                    m_lastInputSerial              = serial;
+                    m_lastGrabSerial               = serial;
+                }
 
-                m_currentWindow->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
+                window->mouseButton(Input::buttonFromWayland(button), state == WL_POINTER_BUTTON_STATE_PRESSED);
+            });
+
+            m_waylandState.pointer->setAxisSource(
+                [this](CCWlPointer* r, wl_pointer_axis_source source) { m_waylandState.axisFrame.source = Input::axisSourceFromWayland(source); });
+
+            m_waylandState.pointer->setAxisValue120([this](CCWlPointer* r, wl_pointer_axis axis, int32_t value120) {
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.value120.x += value120;
+                else
+                    frame.value120.y += value120;
+            });
+
+            // seat v5-v7 send whole notches instead, v8+ only send value120
+            m_waylandState.pointer->setAxisDiscrete([this](CCWlPointer* r, wl_pointer_axis axis, int32_t discrete) {
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.value120.x += discrete * 120;
+                else
+                    frame.value120.y += discrete * 120;
             });
 
             m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t serial, wl_pointer_axis axis, wl_fixed_t delta) {
-                if (!m_currentWindow)
-                    return;
+                auto& frame = m_waylandState.axisFrame;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.delta.x += wl_fixed_to_double(delta);
+                else
+                    frame.delta.y += wl_fixed_to_double(delta);
 
-                m_currentWindow->mouseAxis(axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? Input::AXIS_AXIS_HORIZONTAL : Input::AXIS_AXIS_VERTICAL, wl_fixed_to_double(delta));
+                // there are no frames to wait for
+                if (wl_proxy_get_version(r->resource()) < WL_POINTER_FRAME_SINCE_VERSION)
+                    dispatchAxisFrame();
             });
 
-            m_waylandState.cursorShapeDev = makeShared<CCWpCursorShapeDeviceV1>(m_waylandState.cursorShapeMgr->sendGetPointer(m_waylandState.pointer->resource()));
+            m_waylandState.pointer->setFrame([this](CCWlPointer* r) { dispatchAxisFrame(); });
+
+            if (m_waylandState.cursorShapeMgr)
+                m_waylandState.cursorShapeDev = makeShared<CCWpCursorShapeDeviceV1>(m_waylandState.cursorShapeMgr->sendGetPointer(m_waylandState.pointer->resource()));
 
         } else if (!HAS_POINTER && m_waylandState.pointer) {
             m_waylandState.pointer.reset();
@@ -457,6 +596,8 @@ void CWaylandPlatform::initSeat() {
             m_waylandState.touch = makeShared<CCWlTouch>(m_waylandState.seat->sendGetTouch());
 
             m_waylandState.touch->setDown([this](CCWlTouch* r, uint32_t serial, uint32_t time, wl_proxy* surf, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+                m_lastInputSerial = serial;
+                m_lastGrabSerial  = serial;
                 onTouchDown(windowForSurf(surf), id, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
             });
             m_waylandState.touch->setMotion(
@@ -470,20 +611,79 @@ void CWaylandPlatform::initSeat() {
     });
 }
 
+void CWaylandPlatform::freeKeymap() {
+    auto& seat = m_waylandState.seatState;
+
+    // these all accept null
+    xkb_compose_state_unref(seat.xkbComposeState);
+    xkb_state_unref(seat.xkbState);
+    xkb_keymap_unref(seat.xkbKeymap);
+
+    seat.xkbComposeState = nullptr;
+    seat.xkbState        = nullptr;
+    seat.xkbKeymap       = nullptr;
+}
+
 void CWaylandPlatform::initShell() {
     m_waylandState.xdg->setPing([](CCXdgWmBase* r, uint32_t serial) { r->sendPong(serial); });
 }
 
-void CWaylandPlatform::initClipboard() {
+void CWaylandPlatform::initDataDevice() {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.seat)
         return;
+
+    surviveSigpipe();
 
     m_waylandState.dataDevice = makeShared<CCWlDataDevice>(m_waylandState.dataDeviceManager->sendGetDataDevice(m_waylandState.seat.get()));
 
     m_waylandState.dataDevice->setDataOffer([this](CCWlDataDevice*, wl_proxy* offer) {
-        auto wrapped = makeShared<CCWlDataOffer>(offer);
-        wrapped->setOffer([](CCWlDataOffer*, const char*) {});
-        m_waylandState.pendingOffers.push_back(wrapped);
+        const auto OFFER = CWaylandDataOffer::create(offer);
+        m_waylandState.pendingOffers.emplace_back(OFFER);
+
+        std::erase_if(m_dataOffers, [](const auto& o) { return !o; });
+        m_dataOffers.emplace_back(OFFER);
+    });
+
+    m_waylandState.dataDevice->setEnter([this](CCWlDataDevice*, uint32_t serial, wl_proxy* surf, wl_fixed_t x, wl_fixed_t y, wl_proxy* offer) {
+        // we never got a leave for the last one
+        onDragLeave();
+
+        auto&      pending = m_waylandState.pendingOffers;
+        const auto IT      = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->m_offer->resource() == offer; });
+
+        // a drag without data, which a client can only start within itself
+        if (IT == pending.end())
+            return;
+
+        const auto OFFER = *IT;
+        pending.erase(IT);
+
+        const auto WINDOW = windowForSurf(surf);
+        if (!WINDOW)
+            return;
+
+        OFFER->m_enterSerial = serial;
+        m_drag               = {.offer = OFFER, .window = WINDOW};
+
+        WINDOW->dragEnter(OFFER, {wl_fixed_to_double(x), wl_fixed_to_double(y)});
+    });
+
+    m_waylandState.dataDevice->setMotion([this](CCWlDataDevice*, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
+        if (const auto WINDOW = m_drag.window.lock())
+            WINDOW->dragMotion({wl_fixed_to_double(x), wl_fixed_to_double(y)});
+    });
+
+    m_waylandState.dataDevice->setLeave([this](CCWlDataDevice*) { onDragLeave(); });
+
+    m_waylandState.dataDevice->setDrop([this](CCWlDataDevice*) {
+        const auto DRAG = std::exchange(m_drag, {});
+        if (!DRAG.offer)
+            return;
+
+        DRAG.offer->m_dropped = true;
+
+        if (const auto WINDOW = DRAG.window.lock())
+            WINDOW->drop();
     });
 
     m_waylandState.dataDevice->setSelection([this](CCWlDataDevice*, wl_proxy* offer) {
@@ -493,49 +693,78 @@ void CWaylandPlatform::initClipboard() {
             pending.clear();
             return;
         }
-        const auto IT               = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->resource() == offer; });
+        const auto IT               = std::ranges::find_if(pending, [offer](const auto& po) { return po && po->m_offer->resource() == offer; });
         m_waylandState.currentOffer = IT != pending.end() ? *IT : nullptr;
         pending.clear();
     });
 }
 
-void CWaylandPlatform::setClipboard(const std::string& text) {
+void CWaylandPlatform::onDragLeave() {
+    const auto DRAG = std::exchange(m_drag, {});
+
+    if (const auto WINDOW = DRAG.window.lock())
+        WINDOW->dragLeave();
+}
+
+SP<IDragSource> CWaylandPlatform::startDrag(SP<CCWlSurface> origin, SDragSourceData&& data) {
+    if (!m_waylandState.dataDeviceManager || !m_waylandState.dataDevice || !m_lastGrabSerial)
+        return nullptr;
+
+    if (data.mimeTypes.empty() || !data.provider || !(data.actions & (HT_DND_ACTION_COPY | HT_DND_ACTION_MOVE | HT_DND_ACTION_ASK))) {
+        g_logger->log(HT_LOG_ERROR, "dnd: a drag needs a mime type, a provider and an action");
+        return nullptr;
+    }
+
+    // there's only one drag at a time
+    if (m_dragSource)
+        m_dragSource->cancel();
+
+    m_dragSource = CWaylandDragSource::create(makeShared<CCWlDataSource>(m_waylandState.dataDeviceManager->sendCreateDataSource()), std::move(data));
+
+    m_waylandState.dataDevice->sendStartDrag(m_dragSource->m_source.get(), origin.get(), nullptr, m_lastGrabSerial);
+    wl_display_flush(m_waylandState.display);
+
+    return m_dragSource;
+}
+
+void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
     if (!m_waylandState.dataDeviceManager || !m_waylandState.dataDevice)
         return;
 
-    m_waylandState.currentSourceText = text;
+    m_waylandState.currentSourceOffers = std::move(offers);
 
     m_waylandState.currentSource = makeShared<CCWlDataSource>(m_waylandState.dataDeviceManager->sendCreateDataSource());
 
-    m_waylandState.currentSource->sendOffer("text/plain");
-    m_waylandState.currentSource->sendOffer("text/plain;charset=utf-8");
-    m_waylandState.currentSource->sendOffer("UTF8_STRING");
+    for (const auto& offer : m_waylandState.currentSourceOffers) {
+        m_waylandState.currentSource->sendOffer(offer.mimeType.c_str());
+    }
 
-    m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* /*mime*/, int32_t fd) {
-        const auto& s    = m_waylandState.currentSourceText;
-        size_t      sent = 0;
-        while (sent < s.size()) {
-            ssize_t n = write(fd, s.data() + sent, s.size() - sent);
-            if (n <= 0) {
-                if (errno == EINTR)
-                    continue;
-                break;
-            }
-            sent += (size_t)n;
-        }
-        close(fd);
+    m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* mime, int32_t fd) {
+        const Hyprutils::OS::CFileDescriptor FD{fd};
+
+        const auto OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
+        if (OFFER == m_waylandState.currentSourceOffers.end())
+            return;
+
+        writeAll(FD.get(), {rc<const char*>(OFFER->data.data()), OFFER->data.size()});
     });
 
     m_waylandState.currentSource->setCancelled([this](CCWlDataSource*) {
+        m_waylandState.currentSourceOffers.clear();
+
+        // destroys this closure, has to be last
         m_waylandState.currentSource.reset();
-        m_waylandState.currentSourceText.clear();
     });
 
-    m_waylandState.dataDevice->sendSetSelection(m_waylandState.currentSource.get(), m_lastEnterSerial);
+    m_waylandState.dataDevice->sendSetSelection(m_waylandState.currentSource.get(), inputSerial());
     wl_display_flush(m_waylandState.display);
 }
 
 std::string CWaylandPlatform::readClipboard() {
+    // we'd be reading a pipe only we can write to
+    if (m_waylandState.currentSource)
+        return Clipboard::textOf(m_waylandState.currentSourceOffers).value_or("");
+
     auto& offer = m_waylandState.currentOffer;
     if (!offer)
         return {};
@@ -544,13 +773,25 @@ std::string CWaylandPlatform::readClipboard() {
     if (pipe2(fds, O_CLOEXEC) != 0)
         return {};
 
-    offer->sendReceive("text/plain;charset=utf-8", fds[1]);
+    offer->m_offer->sendReceive("text/plain;charset=utf-8", fds[1]);
     close(fds[1]);
     wl_display_roundtrip(m_waylandState.display);
 
     std::string            out;
     std::array<char, 4096> buf{};
     for (;;) {
+        pollfd    pfd    = {.fd = fds[0], .events = POLLIN};
+        const int POLLED = poll(&pfd, 1, CLIPBOARD_TIMEOUT_MS);
+        if (POLLED < 0 && errno == EINTR)
+            continue;
+
+        // don't paste half of it
+        if (POLLED <= 0) {
+            g_logger->log(HT_LOG_ERROR, "wayland: clipboard source didn't respond in time");
+            out.clear();
+            break;
+        }
+
         const ssize_t N = read(fds[0], buf.data(), buf.size());
         if (N > 0)
             out.append(buf.data(), (size_t)N);
@@ -619,7 +860,9 @@ bool CWaylandPlatform::initDmabuf() {
 #pragma pack(pop)
         static_assert(sizeof(wlDrmFormatMarshalled) == 16);
 
-        auto formatTable = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+        const Hyprutils::OS::CFileDescriptor FD{fd};
+
+        auto                                 formatTable = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, FD.get(), 0);
         if (formatTable == MAP_FAILED) {
             g_logger->log(HT_LOG_ERROR, "zwp_linux_dmabuf_v1: Failed to mmap the format table");
             return;
@@ -681,6 +924,13 @@ void CWaylandPlatform::setCursor(ePointerShape shape) {
         case HT_POINTER_RESIZE_EW: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE; break;
         case HT_POINTER_RESIZE_NESW: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE; break;
         case HT_POINTER_RESIZE_NWSE: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE; break;
+        case HT_POINTER_MOVE: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE; break;
+        case HT_POINTER_GRAB: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB; break;
+        case HT_POINTER_GRABBING: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING; break;
+        case HT_POINTER_CROSSHAIR: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR; break;
+        case HT_POINTER_NOT_ALLOWED: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED; break;
+        case HT_POINTER_WAIT: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_WAIT; break;
+        case HT_POINTER_PROGRESS: wlShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_PROGRESS; break;
         default: break;
     }
 
@@ -704,7 +954,9 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
     else
         std::erase(m_waylandState.seatState.pressedKeys, keycode);
 
-    if (!m_keyboardWindow)
+    // hold a ref: handlers can drop the last one, e.g. closing a popup
+    const auto window = m_keyboardWindow.lock();
+    if (!window)
         return;
 
     Input::SKeyboardKeyEvent e;
@@ -712,13 +964,17 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
     e.modMask = m_currentMods;
 
     if (state) {
+        // no keymap, or it failed to compile
+        if (!m_waylandState.seatState.xkbState)
+            return;
+
         const auto SYM = xkb_state_key_get_one_sym(m_waylandState.seatState.xkbState, keycode + 8);
 
         if (SYM == XKB_KEY_Left || SYM == XKB_KEY_Right || SYM == XKB_KEY_Up || SYM == XKB_KEY_Down || SYM == XKB_KEY_Home || SYM == XKB_KEY_End || SYM == XKB_KEY_KP_Home ||
             SYM == XKB_KEY_KP_End) {
             // skip compose
             e.xkbKeysym = SYM;
-            m_keyboardWindow->keyboardKey(e);
+            window->keyboardKey(e);
             m_waylandState.seatState.repeatKeyEvent = e;
             startRepeatTimer();
             return;
@@ -730,19 +986,32 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
             composeStatus = xkb_compose_state_get_status(m_waylandState.seatState.xkbComposeState);
         }
 
-        const bool COMPOSED = composeStatus == XKB_COMPOSE_COMPOSED;
-
-        char       buf[16] = {0};
-        int        len     = COMPOSED ? xkb_compose_state_get_utf8(m_waylandState.seatState.xkbComposeState, buf, sizeof(buf)) /* nullbyte */ + 1 :
-                                        xkb_keysym_to_utf8(SYM, buf, sizeof(buf)) /* already includes a nullbyte */;
-
-        if (len > 1) {
-            e.xkbKeysym = SYM;
-            e.utf8      = std::string{buf, sc<size_t>(len - 1)};
-            m_keyboardWindow->keyboardKey(e);
-            m_waylandState.seatState.repeatKeyEvent = e;
+        // part of a sequence, what it types comes at the end
+        if (composeStatus == XKB_COMPOSE_COMPOSING) {
+            stopRepeatTimer();
+            return;
         }
 
+        const bool COMPOSED = composeStatus == XKB_COMPOSE_COMPOSED;
+
+        // a compose sequence can be a whole string, and the length returned for it isn't limited to the buffer
+        std::array<char, 256> buf = {};
+        const int             LEN = COMPOSED ? xkb_compose_state_get_utf8(m_waylandState.seatState.xkbComposeState, buf.data(), buf.size()) /* nullbyte */ + 1 :
+                                               xkb_keysym_to_utf8(SYM, buf.data(), buf.size()) /* already includes a nullbyte */;
+
+        if (LEN > 1)
+            e.utf8 = std::string{buf.data(), std::min(sc<size_t>(LEN - 1), buf.size() - 1)};
+        else if (SYM == XKB_KEY_NoSymbol)
+            return;
+
+        e.xkbKeysym = SYM;
+        window->keyboardKey(e);
+
+        // modifiers don't repeat, and don't replace the key that does
+        if (!xkb_keymap_key_repeats(m_waylandState.seatState.xkbKeymap, keycode + 8))
+            return;
+
+        m_waylandState.seatState.repeatKeyEvent = e;
         startRepeatTimer();
 
         return;
@@ -751,7 +1020,7 @@ void CWaylandPlatform::onKey(uint32_t keycode, bool state) {
         xkb_compose_state_reset(m_waylandState.seatState.xkbComposeState);
 
     m_waylandState.seatState.repeatKeyEvent = e;
-    m_keyboardWindow->keyboardKey(e);
+    window->keyboardKey(e);
     stopRepeatTimer();
 }
 
@@ -810,6 +1079,25 @@ void CWaylandPlatform::onTouchCancel() {
     window->mouseLeave();
 }
 
+void CWaylandPlatform::dispatchAxisFrame() {
+    const auto FRAME = std::exchange(m_waylandState.axisFrame, {});
+
+    // hold a ref: handlers can drop the last one, e.g. closing a popup
+    const auto window = m_currentWindow.lock();
+    if (!window)
+        return;
+
+    if (FRAME.delta.x != 0 || FRAME.value120.x != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_HORIZONTAL, .delta = sc<float>(FRAME.delta.x), .value120 = sc<int32_t>(FRAME.value120.x), .source = FRAME.source});
+
+    if (FRAME.delta.y != 0 || FRAME.value120.y != 0)
+        window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(FRAME.delta.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
+}
+
+uint32_t CWaylandPlatform::inputSerial() const {
+    return m_lastInputSerial ? m_lastInputSerial : m_lastEnterSerial;
+}
+
 void CWaylandPlatform::resetKeyboardState() {
     stopRepeatTimer();
 
@@ -825,10 +1113,11 @@ void CWaylandPlatform::resetKeyboardState() {
 }
 
 void CWaylandPlatform::onRepeatTimerFire() {
-    if (!m_keyboardWindow)
+    const auto window = m_keyboardWindow.lock();
+    if (!window)
         return;
 
-    m_keyboardWindow->keyboardKey(m_waylandState.seatState.repeatKeyEvent);
+    window->keyboardKey(m_waylandState.seatState.repeatKeyEvent);
 
     // add a repeat timer
     m_waylandState.seatState.repeatTimer =
@@ -866,4 +1155,58 @@ SP<CWaylandSessionLockState> CWaylandPlatform::aquireSessionLock() {
     m_sessionLockState = sessionLock;
 
     return sessionLock;
+}
+
+std::expected<SP<IScreencopySession>, eScreencopyError> CWaylandPlatform::createScreencopySession(const SP<IOutput>& output, const SScreencopyOptions& options) {
+    if (!m_waylandState.captureSourceMgr || !m_waylandState.copyCaptureMgr || !m_allocator) {
+        g_logger->log(HT_LOG_ERROR, "No screencopy support. Does your compositor support ext-image-copy-capture?");
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
+    }
+
+    // the app might be holding on to a removed one
+    const auto OUTPUT = output ? outputForHandle(output->handle()).lock() : nullptr;
+    if (!OUTPUT)
+        return std::unexpected(SCREENCOPY_ERROR_FAILED);
+
+    const auto SOURCE = makeShared<CCExtImageCaptureSourceV1>(m_waylandState.captureSourceMgr->sendCreateSource(OUTPUT->m_wlOutput->resource()));
+    const auto FLAGS  = options.cursor ? EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS : sc<extImageCopyCaptureManagerV1Options>(0);
+    const auto SESSION =
+        CWaylandScreencopySession::create(SOURCE, makeShared<CCExtImageCopyCaptureSessionV1>(m_waylandState.copyCaptureMgr->sendCreateSession(SOURCE->resource(), FLAGS)));
+
+    std::erase_if(m_screencopySessions, [](const auto& s) { return !s; });
+    m_screencopySessions.emplace_back(SESSION);
+
+    return SESSION;
+}
+
+SP<Aquamarine::IBuffer> CWaylandPlatform::allocateCaptureBuffer(const Vector2D& size, const Aquamarine::SDRMFormat& format) {
+    if (!m_captureAqBackend) {
+        Aquamarine::SBackendOptions options{};
+        options.logConnection = g_logger->m_aqLoggerConnection;
+
+        Aquamarine::SBackendImplementationOptions implementation;
+        implementation.backendType = Aquamarine::eBackendType::AQ_BACKEND_NULL;
+
+        m_captureAqBackend = Aquamarine::CBackend::create({implementation}, options);
+    }
+
+    const auto IMPL = m_captureAqBackend->getImplementations().at(0);
+    reinterpretPointerCast<Aquamarine::CNullBackend>(IMPL)->setFormats({format});
+
+    const auto SWAPCHAIN = Aquamarine::CSwapchain::create(m_allocator, IMPL);
+    if (!SWAPCHAIN->reconfigure({.length = 1, .size = size, .format = format.drmFormat}))
+        return nullptr;
+
+    return SWAPCHAIN->next(nullptr);
+}
+
+bool CWaylandPlatform::isOurDevice(dev_t device) const {
+    drmDevice *ours = nullptr, *other = nullptr;
+
+    const bool EQUAL = drmGetDevice2(m_drmState.fd, 0, &ours) == 0 && drmGetDeviceFromDevId(device, 0, &other) == 0 && drmDevicesEqual(ours, other);
+
+    drmFreeDevice(&ours);
+    drmFreeDevice(&other);
+
+    return EQUAL;
 }

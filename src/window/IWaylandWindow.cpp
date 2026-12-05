@@ -111,7 +111,7 @@ void IWaylandWindow::onPreRender() {
     // collect opaque rects across the full element tree, not just direct children
     CRegion                                  rg;
     std::function<void(const SP<IElement>&)> walk = [&](const SP<IElement>& el) {
-        for (const auto& ch : el->impl->children) {
+        for (const auto& ch : el->impl->visibleChildren()) {
             auto opaque = ch->opaqueBox();
             if (!opaque.empty()) {
                 opaque.translate(ch->impl->position.pos());
@@ -163,12 +163,15 @@ void IWaylandWindow::submitExplicit(SP<CWaylandBuffer> buffer) {
 
     auto sync = g_renderer->exportSync(buffer->m_buffer.lock());
 
-    sync->m_releasePoint = sync->m_acquirePoint + 1;
-
-    if (!sync) {
+    if (!sync || !buffer->m_waylandState.syncTimeline) {
         g_logger->log(HT_LOG_ERROR, "wayland: failed to export sync timeline in submitExplicit");
+
+        // committing a buffer without points while this exists is a protocol error
+        m_waylandState.syncobjSurf.reset();
         return;
     }
+
+    sync->m_releasePoint = sync->m_acquirePoint + 1;
 
     TRACE(g_logger->log(HT_LOG_TRACE, "wayland: Submitting points acq: {}, rel: {} for ES", sync->m_acquirePoint, sync->m_releasePoint));
 
@@ -278,7 +281,9 @@ void IWaylandWindow::mouseButton(const Input::eMouseButton button, bool state) {
         return;
     }
 
-    for (const auto& p : m_popups) {
+    // popup close() erases itself from m_popups
+    const auto popups = m_popups;
+    for (const auto& p : popups) {
         if (p)
             p->close();
     }
@@ -295,11 +300,19 @@ void IWaylandWindow::mouseMove(const Hyprutils::Math::Vector2D& local) {
     IToolkitWindow::mouseMove(local);
 }
 
-void IWaylandWindow::mouseAxis(const Input::eAxisAxis axis, float delta) {
+void IWaylandWindow::mouseAxis(const Input::SAxisEvent& e) {
     if (!m_popups.empty())
         return;
 
-    IToolkitWindow::mouseAxis(axis, delta);
+    IToolkitWindow::mouseAxis(e);
+}
+
+SP<IDragSource> IWaylandWindow::startDrag(SDragSourceData&& data) {
+    // the compositor needs the button or finger to be down, otherwise it might ignore us without telling
+    if (!g_waylandPlatform || !m_waylandState.surface || !m_mouseIsDown)
+        return nullptr;
+
+    return g_waylandPlatform->startDrag(m_waylandState.surface, std::move(data));
 }
 
 void IWaylandWindow::setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor) {

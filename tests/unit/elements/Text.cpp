@@ -32,6 +32,25 @@ TEST(Element, text) {
     text.reset();
 }
 
+TEST(Element, textWithoutMarkupIsShownAsIs) {
+    Tests::Tricks::createBackendSupport();
+
+    const std::string TEXT  = R"(<b>bold</b> & <a href="https://hypr.land">link</a>)";
+    const auto        text  = CTextBuilder::begin()->text(std::string{TEXT})->markup(false)->commence();
+    const auto        SHOWN = [&text] { return std::string{pango_layout_get_text(text->m_impl->pangoData.layout)}; };
+
+    EXPECT_EQ(SHOWN(), TEXT);
+    EXPECT_FALSE(text->acceptsMouseInput());
+
+    text->setText("<i>other</i>");
+    EXPECT_EQ(SHOWN(), "<i>other</i>");
+
+    text->m_impl->needsTexRefresh = false;
+    text->rebuild()->markup(true)->commence();
+    EXPECT_EQ(SHOWN(), "other");
+    EXPECT_TRUE(text->m_impl->needsTexRefresh);
+}
+
 TEST(Element, synchronousTextRebuildSchedulesTextureRefresh) {
     Tests::Tricks::createBackendSupport();
 
@@ -99,6 +118,26 @@ TEST(Element, textPreferredSize) {
     EXPECT_EQ(FINAL_NATURAL_SIZE->y, NATURAL_SIZE->y);
 
     text.reset();
+}
+
+TEST(Element, textPreferredSizeIgnoresTheAlignment) {
+    Tests::Tricks::createBackendSupport();
+
+    for (const auto& align : {HT_FONT_ALIGN_LEFT, HT_FONT_ALIGN_CENTER, HT_FONT_ALIGN_RIGHT}) {
+        for (const auto& scale : {1.F, 1.25F, 1.5F}) {
+            auto text               = CTextBuilder::begin()->text("Hello World")->align(align)->noEllipsize(true)->commence();
+            text->m_impl->lastScale = scale;
+            text->m_impl->setPangoFont();
+
+            const auto NATURAL_SIZE = text->preferredSize({0, 0});
+            ASSERT_TRUE(NATURAL_SIZE.has_value());
+
+            // where it's aligned to can be in the middle of a pixel
+            for (double extra = 0; extra < 20; ++extra) {
+                EXPECT_EQ(text->preferredSize(*NATURAL_SIZE + Vector2D{extra, 0.0}), NATURAL_SIZE) << "align " << (int)align << ", scale " << scale << ", extra " << extra;
+            }
+        }
+    }
 }
 
 TEST(Element, textGrowsAgainstNeighbor) {
@@ -252,4 +291,19 @@ TEST(Element, textCharPosition) {
     ASSERT_EQ(text->m_impl->getCursorPos(1), 0);
 
     text.reset();
+}
+
+TEST(Element, textOffsetsLandOnCharacters) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text = CTextBuilder::begin()->text("éa")->commence();
+
+    const auto E = text->m_impl->getCharBox(0);
+    const auto A = text->m_impl->getCharBox(2);
+    ASSERT_GT(E.w, 0);
+
+    EXPECT_EQ(text->m_impl->vecToOffset({E.x + (E.w * 0.1), E.h / 2}), 0);
+    EXPECT_EQ(text->m_impl->vecToOffset({E.x + (E.w * 0.9), E.h / 2}), 2); // é is two bytes
+    EXPECT_EQ(text->m_impl->vecToOffset({A.x + (A.w * 0.1), A.h / 2}), 2);
+    EXPECT_EQ(text->m_impl->vecToOffset({A.x + (A.w * 0.9), A.h / 2}), 3);
 }

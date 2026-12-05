@@ -1,5 +1,7 @@
 #include "Input.hpp"
 
+#include <wayland-client.h>
+
 using namespace Hyprtoolkit;
 
 Input::eMouseButton Input::buttonFromWayland(uint32_t wl) {
@@ -15,4 +17,15 @@ Input::eMouseButton Input::buttonFromWayland(uint32_t wl) {
         default: return MOUSE_BUTTON_UNKNOWN;
     }
     return MOUSE_BUTTON_UNKNOWN;
+}
+
+Input::eAxisSource Input::axisSourceFromWayland(uint32_t wl) {
+    switch (wl) {
+        case WL_POINTER_AXIS_SOURCE_WHEEL: return AXIS_SOURCE_WHEEL;
+        case WL_POINTER_AXIS_SOURCE_FINGER: return AXIS_SOURCE_FINGER;
+        case WL_POINTER_AXIS_SOURCE_CONTINUOUS: return AXIS_SOURCE_CONTINUOUS;
+        case WL_POINTER_AXIS_SOURCE_WHEEL_TILT: return AXIS_SOURCE_WHEEL_TILT;
+        default: return AXIS_SOURCE_UNKNOWN;
+    }
+    return AXIS_SOURCE_UNKNOWN;
 }

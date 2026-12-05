@@ -82,19 +82,20 @@ CSliderElement::CSliderElement(const SSliderData& data) : IElement(), m_impl(mak
             m_impl->updateValue();
     });
     impl->m_externalEvents.mouseLeave.listenStatic([this]() {
-        m_impl->dragging = false;
         m_impl->background->rebuild()->borderColor([] { return g_palette->m_colors.alternateBase; })->commence();
+        m_impl->endDrag();
     });
 
     impl->m_externalEvents.mouseButton.listenStatic([this](const Input::eMouseButton button, bool down) {
         if (button != Input::MOUSE_BUTTON_LEFT)
             return;
 
-        m_impl->dragging = down;
-
-        if (!m_impl->dragging)
+        if (!down) {
+            m_impl->endDrag();
             return;
+        }
 
+        m_impl->dragging = true;
         m_impl->updateValue();
     });
 
@@ -144,12 +145,39 @@ void SSliderImpl::updateValue() {
         data.onChanged(self.lock(), data.current);
 }
 
+void SSliderImpl::endDrag() {
+    if (!dragging)
+        return;
+
+    dragging = false;
+
+    if (!data.onReleased)
+        return;
+
+    // a copy, the callback can rebuild us
+    const auto ONRELEASED = data.onReleased;
+    ONRELEASED(self.lock(), data.current);
+}
+
 void CSliderElement::paint() {
     ;
 }
 
 bool CSliderElement::sliding() {
     return m_impl->dragging;
+}
+
+float CSliderElement::value() {
+    return m_impl->data.current;
+}
+
+void CSliderElement::setValue(float value) {
+    if (value == m_impl->data.current)
+        return;
+
+    m_impl->data.current = value;
+    m_impl->normalizeValue();
+    m_impl->refreshValue();
 }
 
 void CSliderElement::reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize) {

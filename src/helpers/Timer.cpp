@@ -42,3 +42,38 @@ float CTimer::leftMs() {
 bool CTimer::canForceUpdate() {
     return m_allowForceUpdate;
 }
+
+CRepeatingTimer::CRepeatingTimer(std::chrono::steady_clock::duration interval, std::function<void()>&& fn) : m_interval(interval), m_fn(std::move(fn)) {
+    ;
+}
+
+void CRepeatingTimer::cancel() {
+    m_cancelled = true;
+
+    if (m_timer)
+        m_timer->cancel();
+
+    m_timer.reset();
+}
+
+bool CRepeatingTimer::cancelled() const {
+    return m_cancelled;
+}
+
+void CRepeatingTimer::arm() {
+    if (!g_backend)
+        return;
+
+    // what's armed keeps us alive
+    m_timer = g_backend->addTimer(m_interval, [self = m_self.lock()] { self->fire(); });
+}
+
+void CRepeatingTimer::fire() {
+    if (m_cancelled)
+        return;
+
+    // before the callback, so that it can cancel
+    arm();
+
+    m_fn();
+}

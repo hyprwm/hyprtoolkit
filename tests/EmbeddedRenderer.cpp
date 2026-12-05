@@ -3,17 +3,28 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl32.h>
+#include <cairo/cairo.h>
 
 #include <hyprtoolkit/core/EmbeddedBackend.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/element/Canvas.hpp>
+#include <hyprtoolkit/element/Image.hpp>
+#include <hyprtoolkit/element/Line.hpp>
+#include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
+#include <hyprtoolkit/element/Text.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
 
 #include "window/EmbeddedSurface.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <numbers>
+#include <string_view>
+#include <vector>
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Memory;
@@ -43,6 +54,24 @@ class CTestEventLoop final : public IEventLoop {
 
     void enterLoop() override {
         ;
+    }
+};
+
+struct SRenderedPixels {
+    int                    width = 0, height = 0;
+    std::vector<GLubyte>   data;
+
+    std::array<GLubyte, 4> at(int x, int y) const {
+        const size_t IDX = ((y * width) + x) * 4;
+        return {data.at(IDX), data.at(IDX + 1), data.at(IDX + 2), data.at(IDX + 3)};
+    }
+
+    // get a pixel on the diagonal of a corner (clockwise from top left), inset from the rounded edge. Negative inset is outside.
+    std::array<GLubyte, 4> atCorner(size_t corner, double radius, double inset) const {
+        const int  OFFSET = std::floor(radius - ((radius - inset) / std::numbers::sqrt2));
+        const bool RIGHT  = corner == 1 || corner == 2;
+        const bool BOTTOM = corner == 2 || corner == 3;
+        return at(RIGHT ? width - 1 - OFFSET : OFFSET, BOTTOM ? height - 1 - OFFSET : OFFSET);
     }
 };
 
@@ -86,6 +115,47 @@ class CEmbeddedRendererTest : public testing::Test {
         if (m_context != EGL_NO_CONTEXT)
             eglDestroyContext(m_display, m_context);
         eglTerminate(m_display);
+    }
+
+    // top row first
+    SRenderedPixels renderPixels(const Hyprutils::Math::Vector2D& logical, float scale, const std::function<void(CSharedPointer<IElement>)>& populate) {
+        IEmbeddedBackend::SCreationData creationData;
+        creationData.eventLoop = makeShared<CTestEventLoop>();
+        auto   backend         = IEmbeddedBackend::create(creationData);
+        auto   surface         = backend->createSurface();
+
+        GLuint framebuffer = 0, texture = 0;
+        glGenFramebuffers(1, &framebuffer);
+        glGenTextures(1, &texture);
+        Hyprutils::Utils::CScopeGuard cleanup{[&] {
+            glDeleteFramebuffers(1, &framebuffer);
+            glDeleteTextures(1, &texture);
+            surface.reset();
+            backend->destroy();
+        }};
+
+        const auto                    PIXELS = (logical * scale).floor();
+        SRenderedPixels               result;
+        result.width  = PIXELS.x;
+        result.height = PIXELS.y;
+        result.data.resize(sc<size_t>(result.width) * result.height * 4);
+
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, result.width, result.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+        populate(surface->rootElement());
+        surface->resize(PIXELS / scale, PIXELS, scale);
+
+        // sync images still take a few frames to load and get uploaded
+        for (int frame = 0; frame < 4; ++frame) {
+            surface->render(0);
+        }
+
+        glReadPixels(0, 0, result.width, result.height, GL_RGBA, GL_UNSIGNED_BYTE, result.data.data());
+        EXPECT_EQ(glGetError(), GL_NO_ERROR);
+        return result;
     }
 
     EGLDisplay m_display = EGL_NO_DISPLAY;
@@ -272,5 +342,298 @@ TEST_F(CEmbeddedRendererTest, fractionalBordersSurviveReflowAndEdgeDamage) {
                 EXPECT_GT(center[3], 240);
             }
         }
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, clicksCarryTheHostsModifiers) {
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop = makeShared<CTestEventLoop>();
+    auto backend           = IEmbeddedBackend::create(creationData);
+    ASSERT_TRUE(backend);
+
+    auto                  surface = backend->createSurface();
+    std::vector<uint32_t> modifiers;
+    const auto            rect = CRectangleBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    rect->setReceivesMouse(true);
+    rect->setMouseButton2([&modifiers](const Input::SMouseButtonEvent& event) { modifiers.emplace_back(event.modMask); });
+    surface->rootElement()->addChild(rect);
+    surface->resize({64, 64}, {64, 64}, 1.F);
+    surface->pointerEnter({32, 32});
+
+    surface->pointerButton(Input::MOUSE_BUTTON_LEFT, true);
+    backend->setModifiers(Input::HT_MODIFIER_CTRL);
+    surface->pointerButton(Input::MOUSE_BUTTON_LEFT, false);
+
+    EXPECT_EQ(modifiers, (std::vector<uint32_t>{0, Input::HT_MODIFIER_CTRL}));
+    EXPECT_EQ(backend->currentModifiers(), Input::HT_MODIFIER_CTRL);
+
+    surface.reset();
+    backend->destroy();
+}
+
+TEST_F(CEmbeddedRendererTest, hiddenElementsAreNotDrawn) {
+    const auto RECT = [](const CHyprColor& color) {
+        return CRectangleBuilder::begin()->color([color] { return color; })->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    };
+
+    const auto result = renderPixels({64, 64}, 1.F, [&RECT](CSharedPointer<IElement> root) {
+        const auto               parent = CNullBuilder::begin()->commence();
+        CSharedPointer<IElement> child  = RECT({0.F, 0.F, 1.F, 1.F});
+        parent->addChild(child);
+        root->addChild(RECT({1.F, 0.F, 0.F, 1.F}));
+        root->addChild(parent);
+
+        // has a place to be drawn at, so it's only the visibility that stops it
+        child->reposition({0, 0, 64, 64});
+        parent->setVisible(false);
+    });
+
+    EXPECT_EQ(result.at(32, 32), (std::array<GLubyte, 4>{255, 0, 0, 255}));
+}
+
+TEST_F(CEmbeddedRendererTest, roundsEachCornerSeparately) {
+    constexpr std::array<int, 4> RADII = {0, 8, 16, 24};
+
+    for (const float scale : {1.F, 1.25F, 1.5F, 2.F}) {
+        for (const int border : {0, 4}) {
+            const auto PIXELS = renderPixels({60, 60}, scale, [&](auto root) {
+                root->addChild(CRectangleBuilder::begin()
+                                   ->color([] { return CHyprColor{1.F, 0.F, 0.F, 1.F}; })
+                                   ->borderColor([] { return CHyprColor{0.F, 1.F, 0.F, 1.F}; })
+                                   ->borderThickness(border)
+                                   ->rounding({.topLeft = RADII[0], .topRight = RADII[1], .bottomRight = RADII[2], .bottomLeft = RADII[3]})
+                                   ->commence());
+            });
+
+            for (size_t corner = 0; corner < RADII.size(); ++corner) {
+                SCOPED_TRACE(::testing::Message() << "scale " << scale << ", border " << border << ", corner " << corner);
+                const double RADIUS  = RADII[corner] * scale;
+                const bool   ROUNDED = RADIUS > 0;
+
+                EXPECT_EQ(PIXELS.atCorner(corner, RADIUS, ROUNDED ? -2.5 : 0)[3], ROUNDED ? 0 : 255);
+
+                const auto EDGE = PIXELS.atCorner(corner, RADIUS, 2.5);
+                EXPECT_GT(EDGE[border ? 1 : 0], 240);
+                EXPECT_LT(EDGE[border ? 0 : 1], 10);
+                EXPECT_GT(EDGE[3], 240);
+
+                const auto FILL = PIXELS.atCorner(corner, RADIUS, 8 * scale);
+                EXPECT_GT(FILL[0], 240);
+                EXPECT_LT(FILL[1], 10);
+                EXPECT_GT(FILL[3], 240);
+            }
+        }
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, roundsEachImageCornerSeparately) {
+    constexpr std::array<int, 4> RADII  = {0, 8, 16, 24};
+    constexpr std::string_view   SVG    = R"(<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#ff0000"/></svg>)";
+    const auto                   PIXELS = renderPixels({60, 60}, 1.F, [&](auto root) {
+        root->addChild(CImageBuilder::begin()
+                           ->data({SVG.begin(), SVG.end()})
+                           ->sync(true)
+                           ->rounding({.topLeft = RADII[0], .topRight = RADII[1], .bottomRight = RADII[2], .bottomLeft = RADII[3]})
+                           ->commence());
+    });
+
+    for (size_t corner = 0; corner < RADII.size(); ++corner) {
+        SCOPED_TRACE(corner);
+        const bool ROUNDED = RADII[corner] > 0;
+
+        EXPECT_EQ(PIXELS.atCorner(corner, RADII[corner], ROUNDED ? -2.5 : 0)[3], ROUNDED ? 0 : 255);
+        EXPECT_GT(PIXELS.atCorner(corner, RADII[corner], 2.5)[3], 240);
+    }
+}
+
+TEST_F(CEmbeddedRendererTest, limitsOnlyMixedOversizedRadii) {
+    const auto RENDER = [this](const Hyprutils::Math::Vector2D& size, const SCornerRadii& radii) {
+        return renderPixels(size, 1.F, [&](auto root) { root->addChild(CRectangleBuilder::begin()->rounding(radii)->commence()); });
+    };
+
+    // limited to 10, so the top corners end right where the square bottom begins
+    const auto MIXED = RENDER({60, 20}, {.topLeft = 40, .topRight = 40});
+    EXPECT_EQ(MIXED.at(0, 0)[3], 0);
+    EXPECT_GT(MIXED.at(0, 9)[3], 200);
+    EXPECT_GT(MIXED.at(0, 10)[3], 240);
+    EXPECT_GT(MIXED.at(0, 19)[3], 240);
+
+    // a thin fill keeps the curve of a wider box
+    const auto UNIFORM = RENDER({4, 20}, {10, 10, 10, 10});
+    EXPECT_EQ(UNIFORM.at(2, 0)[3], 0);
+    EXPECT_GT(UNIFORM.at(2, 10)[3], 240);
+}
+
+TEST_F(CEmbeddedRendererTest, roundingDoesNotLeakIntoPolygons) {
+    const auto PIXELS = renderPixels({60, 60}, 1.F, [](auto root) {
+        root->addChild(CRectangleBuilder::begin()->color([] { return CHyprColor{1.F, 0.F, 0.F, 1.F}; })->rounding(20)->commence());
+        root->addChild(CLineBuilder::begin()
+                           ->color([] { return CHyprColor{0.F, 1.F, 0.F, 1.F}; })
+                           ->thick(6)
+                           ->points({{0.F, 0.5F}, {1.F, 0.5F}})
+                           ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
+                           ->commence());
+    });
+
+    for (const int x : {5, 30, 55}) {
+        SCOPED_TRACE(x);
+        EXPECT_GT(PIXELS.at(x, 30)[1], 240);
+    }
+}
+
+static void fillCairo(cairo_t* cairo, const Hyprutils::Math::CBox& box, const CHyprColor& color) {
+    cairo_set_source_rgba(cairo, color.r, color.g, color.b, color.a);
+    cairo_rectangle(cairo, box.x, box.y, box.w, box.h);
+    cairo_fill(cairo);
+}
+
+TEST_F(CEmbeddedRendererTest, canvasIsDrawnAtTheScale) {
+    constexpr float              SCALE = 1.25F;
+    const std::array<GLubyte, 4> RED   = {255, 0, 0, 255};
+    const std::array<GLubyte, 4> BLUE  = {0, 0, 255, 255};
+
+    // 8 logical is 10 pixels, so the edge between them has to be sharp
+    const auto PIXELS = renderPixels({40, 40}, SCALE, [](CSharedPointer<IElement> root) {
+        root->addChild(CCanvasBuilder::begin()
+                           ->draw([](cairo_t* cairo, const Hyprutils::Math::CBox& region) {
+                               fillCairo(cairo, {0, 0, 40, 40}, {0.F, 0.F, 1.F, 1.F});
+                               fillCairo(cairo, {0, 0, 8, 8}, {1.F, 0.F, 0.F, 1.F});
+                           })
+                           ->commence());
+    });
+
+    EXPECT_EQ(PIXELS.at(0, 0), RED);
+    EXPECT_EQ(PIXELS.at(9, 9), RED);
+    EXPECT_EQ(PIXELS.at(10, 9), BLUE);
+    EXPECT_EQ(PIXELS.at(9, 10), BLUE);
+    EXPECT_EQ(PIXELS.at(49, 49), BLUE);
+}
+
+TEST_F(CEmbeddedRendererTest, canvasOnlyRedrawsTheRegion) {
+    using namespace Hyprutils::Math;
+
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop    = makeShared<CTestEventLoop>();
+    auto              backend = IEmbeddedBackend::create(creationData);
+    auto              surface = backend->createSurface();
+
+    CHyprColor        color = {1.F, 0.F, 0.F, 1.F};
+    std::vector<CBox> regions;
+
+    auto              canvas = CCanvasBuilder::begin()
+                                   ->draw([&](cairo_t* cairo, const CBox& region) {
+                          regions.emplace_back(region);
+                          fillCairo(cairo, {0, 0, 64, 64}, color);
+                                   })
+                                   ->commence();
+
+    GLuint            framebuffer = 0, texture = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glGenTextures(1, &texture);
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        canvas.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    const auto PIXEL_AT = [](int x, int y) {
+        std::array<GLubyte, 4> result = {};
+        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
+        return result;
+    };
+
+    const std::array<GLubyte, 4> RED  = {255, 0, 0, 255};
+    const std::array<GLubyte, 4> BLUE = {0, 0, 255, 255};
+
+    surface->rootElement()->addChild(canvas);
+    surface->resize({64, 64}, {64, 64}, 1.F);
+    surface->render(0);
+
+    ASSERT_EQ(regions, (std::vector<CBox>{{0, 0, 64, 64}}));
+    EXPECT_EQ(PIXEL_AT(0, 0), RED);
+
+    // nothing to do
+    surface->render(0);
+    EXPECT_EQ(regions.size(), 1);
+
+    color = {0.F, 0.F, 1.F, 1.F};
+    canvas->redraw({20, 30, 10, 5});
+    surface->render(0);
+
+    ASSERT_EQ(regions.size(), 2);
+    EXPECT_EQ(regions.back(), CBox(19, 29, 12, 7));
+    EXPECT_EQ(PIXEL_AT(20, 30), BLUE);
+    EXPECT_EQ(PIXEL_AT(29, 34), BLUE);
+    EXPECT_EQ(PIXEL_AT(15, 30), RED);
+    EXPECT_EQ(PIXEL_AT(20, 40), RED);
+
+    // cut off at the edges
+    canvas->redraw({60, -10, 100, 20});
+    surface->render(0);
+    EXPECT_EQ(regions.back(), CBox(59, 0, 5, 11));
+
+    // outside
+    canvas->redraw({200, 200, 10, 10});
+    surface->render(0);
+    EXPECT_EQ(regions.size(), 3);
+
+    canvas->redraw();
+    surface->render(0);
+    EXPECT_EQ(regions.back(), CBox(0, 0, 64, 64));
+    EXPECT_EQ(PIXEL_AT(0, 63), BLUE);
+
+    EXPECT_EQ(glGetError(), GL_NO_ERROR);
+}
+
+TEST_F(CEmbeddedRendererTest, synchronousTextIsNeverMissing) {
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop = makeShared<CTestEventLoop>();
+    auto   backend         = IEmbeddedBackend::create(creationData);
+    auto   surface         = backend->createSurface();
+    auto   text            = CTextBuilder::begin()->text("First")->color([] { return CHyprColor{1.F, 1.F, 1.F, 1.F}; })->async(false)->commence();
+
+    GLuint framebuffer = 0, texture = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glGenTextures(1, &texture);
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        text.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 200, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    // only one frame, and from scratch
+    const auto IS_DRAWN = [&surface] {
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        surface->render(0);
+
+        std::vector<GLubyte> pixels(200 * 64 * 4);
+        glReadPixels(0, 0, 200, 64, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return std::ranges::any_of(pixels, [](const auto& p) { return p > 100; });
+    };
+
+    surface->rootElement()->addChild(text);
+    surface->resize({200, 64}, {200, 64}, 1.F);
+
+    EXPECT_TRUE(IS_DRAWN());
+    EXPECT_TRUE(IS_DRAWN());
+
+    for (const auto& t : {"Second", "Something longer", "3"}) {
+        text->setText(t);
+        EXPECT_TRUE(IS_DRAWN()) << t;
     }
 }

@@ -1,3 +1,4 @@
+#include <hyprtoolkit/core/Screencopy.hpp>
 #include <hyprtoolkit/element/Image.hpp>
 
 #include "../../helpers/Memory.hpp"
@@ -6,17 +7,20 @@
 namespace Hyprtoolkit {
     struct SImageData {
         std::string                path;
-        float                      a        = 1.F;
-        int                        rounding = 0;
-        bool                       sync     = false;
+        float                      a = 1.F;
+        SCornerRadii               rounding;
+        bool                       sync = false;
         SP<ISystemIconDescription> icon;
         std::vector<uint8_t>       data;
+        SP<IScreencopyFrame>       screencopy;
         eImageFitMode              fitMode = IMAGE_FIT_MODE_STRETCH;
         CDynamicSize               size{CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}};
+        imageLoadedFn              onLoaded;
 
         void                       setPath(std::string&& value);
         void                       setIcon(const SP<ISystemIconDescription>& value);
         void                       setData(std::vector<uint8_t>&& value);
+        void                       setScreencopy(const SP<IScreencopyFrame>& value);
     };
 
     struct SImageLoadRequest {
@@ -48,12 +52,9 @@ namespace Hyprtoolkit {
 
         Hyprutils::Math::Vector2D                                  preferredSvgSize();
         void                                                       postImageLoad(const SP<SImageLoadRequest>& request);
+        void                                                       loadScreencopy();
         void                                                       postImageScheduleRecalc();
         std::string                                                getCacheString();
         bool                                                       scalable() const;
-
-        struct {
-            Hyprutils::Signal::CHyprSignalListener cacheEntryDone;
-        } listeners;
     };
 }

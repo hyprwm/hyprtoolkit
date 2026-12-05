@@ -14,6 +14,11 @@ SP<CComboboxBuilder> CComboboxBuilder::items(std::vector<std::string>&& x) {
     return m_self.lock();
 }
 
+SP<CComboboxBuilder> CComboboxBuilder::markup(bool x) {
+    m_data->markup = x;
+    return m_self.lock();
+}
+
 SP<CComboboxBuilder> CComboboxBuilder::currentItem(size_t x) {
     m_data->currentItem = x;
     return m_self.lock();

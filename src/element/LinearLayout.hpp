@@ -4,20 +4,30 @@
 #include "../layout/Positioner.hpp"
 #include "Element.hpp"
 
+#include <hyprtoolkit/types/LayoutTypes.hpp>
+
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 
+#include <algorithm>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <vector>
 
 namespace Hyprtoolkit::LinearLayout {
+    struct SOptions {
+        size_t         gap     = 0;
+        eLayoutAlign   align   = HT_LAYOUT_ALIGN_CENTER;
+        eLayoutJustify justify = HT_LAYOUT_JUSTIFY_START;
+    };
+
     // axis-agnostic reposition for row / column layouts. Horizontal=true means
     // children flow along x (row layout); false means they flow along y (column).
     // childSize must return the layout's preferred-or-minimum size for a child.
     template <bool Horizontal>
-    inline void reposition(IElement* self, const Hyprutils::Math::CBox& box, const std::vector<SP<IElement>>& C, float gap,
+    inline void reposition(IElement* self, const Hyprutils::Math::CBox& box, const std::vector<SP<IElement>>& C, const SOptions& options,
                            const std::function<Hyprutils::Math::Vector2D(SP<IElement>)>& childSize) {
         using Vector2D = Hyprutils::Math::Vector2D;
         using CBox     = Hyprutils::Math::CBox;
@@ -26,6 +36,7 @@ namespace Hyprtoolkit::LinearLayout {
         auto                boxPrimary  = [](const CBox& b) -> double { return Horizontal ? b.w : b.h; };
         auto                grows       = [](const SP<IElement>& e) -> bool { return Horizontal ? e->impl->growH : e->impl->growV; };
 
+        const float         gap  = options.gap;
         const double        MAX  = (double)(uint64_t)boxPrimary(box); // floor to match upstream behavior
         double              used = 0;
 
@@ -113,7 +124,8 @@ namespace Hyprtoolkit::LinearLayout {
                 }
 
                 // squeeze the last element in
-                sizes.at(i) = MAX - used;
+                child->impl->setFailedPositioning(false);
+                sizes.at(i) = std::max(0.0, MAX - used); // used can be past MAX, we allow for one px
                 used = MAX;
                 continue;
             }
@@ -136,27 +148,54 @@ namespace Hyprtoolkit::LinearLayout {
             }
         }
 
-        // sizes resolved: place each child
-        size_t cursor = 0;
+        // sizes resolved: see where what's left goes
+        double taken  = 0;
+        size_t placed = 0;
+        for (i = 0; i < C.size(); ++i) {
+            if (C.at(i)->impl->failedPositioning)
+                continue;
+
+            taken += sizes.at(i) + (placed > 0 ? gap : 0);
+            placed++;
+        }
+
+        const double LEFT   = std::max(0.0, MAX - taken);
+        size_t       cursor = 0;
+        double       spread = 0;
+
+        switch (options.justify) {
+            case HT_LAYOUT_JUSTIFY_START: break;
+            case HT_LAYOUT_JUSTIFY_CENTER: cursor = LEFT / 2; break;
+            case HT_LAYOUT_JUSTIFY_END: cursor = LEFT; break;
+            case HT_LAYOUT_JUSTIFY_SPACE_BETWEEN: spread = placed > 1 ? LEFT / (placed - 1) : 0; break;
+        }
+
+        // and place each child
+        const double CROSS = Horizontal ? box.h : box.w;
         for (i = 0; i < C.size(); ++i) {
             const auto& child = C.at(i);
             if (child->impl->failedPositioning)
                 continue;
 
-            Vector2D cSize = childSize(child);
+            const Vector2D cSize       = childSize(child);
+            const double   crossSize   = options.align == HT_LAYOUT_ALIGN_STRETCH ? CROSS : std::clamp(Horizontal ? cSize.y : cSize.x, 0.0, CROSS);
+            double         crossOffset = 0;
 
-            CBox     childBox;
+            if (options.align == HT_LAYOUT_ALIGN_CENTER)
+                crossOffset = (CROSS - crossSize) / 2;
+            else if (options.align == HT_LAYOUT_ALIGN_END)
+                crossOffset = CROSS - crossSize;
+
+            CBox childBox;
             if constexpr (Horizontal) {
-                cSize.y  = std::clamp(cSize.y, 0.0, box.h);
-                childBox = CBox{box.x + (double)cursor, box.y + ((box.h - cSize.y) / 2), (double)sizes.at(i), cSize.y};
+                childBox = CBox{box.x + (double)cursor, box.y + crossOffset, (double)sizes.at(i), crossSize};
                 g_positioner->position(child, childBox, Vector2D{childBox.w + (MAX - used), box.h});
             } else {
-                cSize.x  = std::clamp(cSize.x, 0.0, box.w);
-                childBox = CBox{box.x + ((box.w - cSize.x) / 2), box.y + (double)cursor, cSize.x, (double)sizes.at(i)};
+                childBox = CBox{box.x + crossOffset, box.y + (double)cursor, crossSize, (double)sizes.at(i)};
                 g_positioner->position(child, childBox, Vector2D{box.w, childBox.h + (MAX - used)});
             }
 
-            cursor += (size_t)((Horizontal ? childBox.w : childBox.h) + gap);
+            cursor += (size_t)((Horizontal ? childBox.w : childBox.h) + gap + spread);
         }
     }
 }

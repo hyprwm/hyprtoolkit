@@ -47,8 +47,7 @@ void main() {
     if (applyTint == 1)
         pixColor = vec4(pixColor.rgb * tint.rgb, pixColor[3]);
 
-    if (radius > 0.0)
-        pixColor = rounding(pixColor);
-    
+    pixColor = rounding(pixColor);
+
     fragColor = pixColor * alpha;
 }

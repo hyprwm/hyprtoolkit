@@ -17,6 +17,8 @@ namespace Hyprtoolkit {
         std::string                                                                                 text;
         std::string                                                                                 placeholder;
         std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)> onTextEdited;
+        std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)> onSubmit;
+        std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, bool)>               onFocusChanged;
         bool                                                                                        multiline = true;
         bool                                                                                        password  = false;
         bool                                                                                        eyeIcon   = false;
@@ -59,6 +61,7 @@ namespace Hyprtoolkit {
             ssize_t     selectBegin = -1, selectEnd = -1;
         } inputState;
 
+        void                      notifyFocus(bool focused);
         void                      clearSelect();
         void                      updateSelect();
         void                      updateEyeIcon();
@@ -70,6 +73,7 @@ namespace Hyprtoolkit {
         size_t                    moveLineForwards() const;
         size_t                    moveWordBackwards() const;
         size_t                    moveWordForwards() const;
+        size_t                    clampToChar(size_t byte) const;
         size_t                    moveCharBackwards() const;
         size_t                    moveCharForwards() const;
         void                      updateLabel(bool textEdited = false);

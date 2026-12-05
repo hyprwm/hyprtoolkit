@@ -13,6 +13,7 @@ namespace Hyprtoolkit {
 
         virtual void setSize(const Hyprutils::Math::Vector2D& size);
         virtual void startInteractiveResize(eResizeEdge edges);
+        virtual void setTitle(const std::string& title);
 
         virtual void mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void mouseButton(const Input::eMouseButton button, bool state);

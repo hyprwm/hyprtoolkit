@@ -108,6 +108,11 @@ SP<CWindowBuilder> CWindowBuilder::inhibitShortcuts(bool x) {
     return m_self.lock();
 }
 
+SP<CWindowBuilder> CWindowBuilder::serverSideDecorations(bool x) {
+    m_data->serverSideDecorations = x;
+    return m_self.lock();
+}
+
 SP<IWindow> CWindowBuilder::commence() {
     switch (m_data->type) {
         case HT_WINDOW_POPUP:

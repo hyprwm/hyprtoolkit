@@ -14,6 +14,7 @@
 namespace Hyprtoolkit {
     struct STextData {
         std::string                              text;
+        bool                                     markup     = true;
         std::string                              fontFamily = g_palette ? g_palette->m_vars.fontFamily : "Sans Serif";
         CFontSize                                fontSize{CFontSize::HT_FONT_TEXT};
         eFontAlignment                           align       = HT_FONT_ALIGN_LEFT;

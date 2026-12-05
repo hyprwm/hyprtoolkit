@@ -154,6 +154,14 @@ std::expected<SP<ISessionLockState>, eSessionLockError> CEmbeddedBackend::aquire
     return g_backendServices->sessionLock->acquire();
 }
 
+uint32_t CEmbeddedBackend::currentModifiers() {
+    return m_modifiers;
+}
+
+void CEmbeddedBackend::setModifiers(uint32_t modMask) {
+    m_modifiers = modMask;
+}
+
 SP<IEmbeddedSurface> CEmbeddedBackend::createSurface() {
     if (m_destroyed || m_destroyRequested)
         return nullptr;

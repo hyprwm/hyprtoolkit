@@ -83,7 +83,7 @@ target_include_directories(
   PUBLIC "./include"
   PRIVATE "./src" "./src/include" "./protocols" "${CMAKE_BINARY_DIR}")
 set_target_properties(hyprtoolkit PROPERTIES VERSION ${HYPRTOOLKIT_VERSION}
-                                              SOVERSION 6)
+                                              SOVERSION 7)
 target_link_libraries(hyprtoolkit PUBLIC OpenGL::EGL OpenGL::OpenGL
                                          PkgConfig::deps)
 
@@ -139,16 +139,21 @@ endfunction()
 protocolwayland()
 
 protocolnew("stable/xdg-shell" "xdg-shell" false)
+protocolnew("unstable/xdg-output" "xdg-output-unstable-v1" false)
 protocolnew("stable/linux-dmabuf" "linux-dmabuf-v1" false)
 protocolnew("staging/fractional-scale" "fractional-scale-v1" false)
 protocolnew("stable/viewporter" "viewporter" false)
 protocolnew("staging/cursor-shape" "cursor-shape-v1" false)
 protocolnew("staging/ext-session-lock" "ext-session-lock-v1" false)
+protocolnew("staging/ext-foreign-toplevel-list" "ext-foreign-toplevel-list-v1" false) # unused, referenced by ext-image-capture-source
+protocolnew("staging/ext-image-capture-source" "ext-image-capture-source-v1" false)
+protocolnew("staging/ext-image-copy-capture" "ext-image-copy-capture-v1" false)
 protocolnew("stable/tablet" "tablet-v2" false)
 protocolnew("unstable/text-input" "text-input-unstable-v3" false)
 protocolnew("staging/linux-drm-syncobj" "linux-drm-syncobj-v1" false)
 protocolnew("protocols" "wlr-layer-shell-unstable-v1" true)
 protocolnew("unstable/keyboard-shortcuts-inhibit" "keyboard-shortcuts-inhibit-unstable-v1" false)
+protocolnew("unstable/xdg-decoration" "xdg-decoration-unstable-v1" false)
 
 # Tests
 if(BUILD_TESTING)
@@ -192,6 +197,14 @@ if(BUILD_TESTING)
   add_executable(simpleLayer "tests/SimpleLayer.cpp")
   target_link_libraries(simpleLayer PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests simpleLayer)
+
+  add_executable(screenshot "tests/Screenshot.cpp")
+  target_link_libraries(screenshot PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests screenshot)
+
+  add_executable(dragAndDrop "tests/DragAndDrop.cpp")
+  target_link_libraries(dragAndDrop PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests dragAndDrop)
 
   # GTest
   find_package(GTest CONFIG REQUIRED)

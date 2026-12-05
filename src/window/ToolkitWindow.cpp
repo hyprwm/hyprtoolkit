@@ -16,6 +16,9 @@
 
 using namespace Hyprtoolkit;
 
+constexpr auto   MULTI_CLICK_TIME     = std::chrono::milliseconds(400);
+constexpr double MULTI_CLICK_DISTANCE = 5.0;
+
 struct Hyprtoolkit::SToolkitWindowData {
     void         lock(const Hyprutils::Math::Vector2D& coord = {});
     void         unlock();
@@ -87,6 +90,12 @@ void IToolkitWindow::scheduleFrame() {
 void IToolkitWindow::onPreRender() {
     g_animationManager->tick();
 
+    // elements that got removed or hidden lose the keyboard. Not right away, taking one out and adding it back is fine
+    if (m_keyboardFocus && !reachable(m_keyboardFocus)) {
+        unfocusKeyboard();
+        resetIM();
+    }
+
     // simplify repositions: step 1, expand ancestors
     for (auto& e : m_needsReposition) {
         if (!e)
@@ -136,8 +145,15 @@ void IToolkitWindow::onPreRender() {
     }
 }
 
+bool IToolkitWindow::reachable(const WP<IElement>& el) const {
+    return el && el->impl->window == m_self && el->impl->shown();
+}
+
 void IToolkitWindow::scheduleReposition(WP<IElement> e) {
-    m_needsReposition.emplace_back(e);
+    // these can pile up, as we might not render for a while
+    if (!std::ranges::contains(m_needsReposition, e))
+        m_needsReposition.emplace_back(e);
+
     scheduleFrame();
 }
 
@@ -149,32 +165,62 @@ void IToolkitWindow::initElementIfNeeded(SP<IElement> e) {
     e->impl->toolkitWindowData->self = e;
 }
 
+// whether the point is on a shown element, and not clipped away by a parent
+static bool hitTest(const SP<IElement>& el, const Hyprutils::Math::Vector2D& coords) {
+    if (!el->impl->position.containsPoint(coords) || !el->impl->shown())
+        return false;
+
+    for (auto parent = el->impl->parent; parent; parent = parent->impl->parent) {
+        if (parent->impl->clipChildren && !parent->impl->position.containsPoint(coords))
+            return false;
+    }
+
+    return true;
+}
+
 void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     m_mousePos = coords;
 
-    SP<IElement>                       el;
-    std::vector<SP<SToolkitFocusLock>> alwaysHover;
-    m_rootElement->impl->breadthfirst([this, &el, &alwaysHover, coords](SP<IElement> current) {
-        if (current->acceptsMouseInput() && current->impl->position.containsPoint(coords)) {
-            // check for any parent being a clip
-            auto parent = current->impl->parent;
-            while (parent) {
-                if (parent->impl->clipChildren && !parent->impl->position.containsPoint(coords))
-                    return; // nope
+    SP<IElement>              el, tooltipEl;
+    std::vector<SP<IElement>> alwaysHover;
+    m_rootElement->impl->breadthfirst([&el, &tooltipEl, &alwaysHover, coords](SP<IElement> current) {
+        const bool acceptsMouse = current->acceptsMouseInput();
 
-                parent = parent->impl->parent;
-            }
-            el = current;
-            if (current->alwaysGetMouseInput()) {
-                initElementIfNeeded(el);
-                alwaysHover.emplace_back(makeShared<SToolkitFocusLock>(el, coords - el->impl->position.pos()));
-            }
-        }
+        if ((!acceptsMouse && !current->impl->hasTooltip) || !hitTest(current, coords))
+            return;
+
+        if (current->impl->hasTooltip)
+            tooltipEl = current;
+
+        if (!acceptsMouse)
+            return;
+
+        el = current;
+        if (current->alwaysGetMouseInput())
+            alwaysHover.emplace_back(current);
     });
 
-    m_hoveredElements = alwaysHover;
+    if (!m_mouseIsDown)
+        updateTooltipTarget(tooltipEl);
 
-    if ((el == (m_mainHoverElement ? m_mainHoverElement->m_el : WP<IElement>{})) || m_mouseIsDown /* Lock focus while mouse is down */) {
+    const bool mainChanged = el != (m_mainHoverElement ? m_mainHoverElement->m_el : WP<IElement>{}) && !m_mouseIsDown /* Lock focus while mouse is down */;
+
+    // release whatever is no longer hovered first, so all leaves come before any enters
+    if (mainChanged)
+        m_mainHoverElement.reset();
+
+    std::erase_if(m_hoveredElements, [&alwaysHover](const auto& lock) { return !std::ranges::contains(alwaysHover, lock->m_el.lock()); });
+
+    // the surviving locks keep their elements hovered, so these won't enter them again
+    std::vector<SP<SToolkitFocusLock>> hovered;
+    for (const auto& e : alwaysHover) {
+        initElementIfNeeded(e);
+        hovered.emplace_back(makeShared<SToolkitFocusLock>(e, coords - e->impl->position.pos()));
+    }
+
+    m_hoveredElements = std::move(hovered);
+
+    if (!mainChanged) {
         if (m_pointerFn)
             setCursor(m_pointerFn());
         return;
@@ -183,35 +229,48 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     if (el) {
         initElementIfNeeded(el);
         m_mainHoverElement = makeShared<SToolkitFocusLock>(el, coords - el->impl->position.pos());
-    } else
-        m_mainHoverElement.reset();
-
-    if (m_mainHoverElement && m_mainHoverElement->m_el) {
-        if (auto fn = m_mainHoverElement->m_el->pointerShapeFn(); fn)
-            m_pointerFn = fn;
-        else {
-            setCursor(m_mainHoverElement->m_el->pointerShape());
-            m_pointerFn = nullptr;
-        }
-    } else {
-        setCursor(HT_POINTER_ARROW);
-        m_pointerFn = nullptr;
     }
+
+    refreshCursor();
+}
+
+void IToolkitWindow::refreshCursor() {
+    const auto EL = m_mainHoverElement ? m_mainHoverElement->m_el.lock() : nullptr;
+
+    m_pointerFn = EL && !EL->impl->userPointerShape ? EL->pointerShapeFn() : nullptr;
 
     if (m_pointerFn)
         setCursor(m_pointerFn());
+    else if (EL)
+        setCursor(EL->impl->userPointerShape.value_or(EL->pointerShape()));
+    else
+        setCursor(HT_POINTER_ARROW);
+}
 
-    if (m_mainHoverElement && m_mainHoverElement->m_el && m_mainHoverElement->m_el->impl->hasTooltip && !m_tooltip.hoverTooltipTimer) {
-        m_tooltip.hoverTooltipTimer = g_backend->addTimer(
-            std::chrono::milliseconds(1000),
-            [this, self = m_self](ASP<CTimer> s, void*) {
-                if (!self || !m_mainHoverElement || !m_mainHoverElement->m_el || !m_mainHoverElement->m_el->impl->hasTooltip)
-                    return;
-                openTooltip(m_mainHoverElement->m_el->impl->tooltip, m_mousePos);
-            },
-            nullptr);
-    } else
-        m_tooltip.hoverTooltipTimer.reset();
+void IToolkitWindow::updateTooltipTarget(SP<IElement> el) {
+    if (el == m_tooltip.hoverElement)
+        return;
+
+    m_tooltip.hoverElement = el;
+
+    // the backend holds its own ref, so the old timer has to be stopped explicitly
+    if (m_tooltip.hoverTooltipTimer)
+        m_tooltip.hoverTooltipTimer->cancel();
+
+    m_tooltip.hoverTooltipTimer.reset();
+
+    if (!el)
+        return;
+
+    m_tooltip.hoverTooltipTimer = g_backend->addTimer(
+        std::chrono::milliseconds(1000),
+        [this, self = m_self](ASP<CTimer> s, void*) {
+            if (!self || !reachable(m_tooltip.hoverElement) || !m_tooltip.hoverElement->impl->hasTooltip)
+                return;
+
+            openTooltip(m_tooltip.hoverElement->impl->tooltip, m_mousePos);
+        },
+        nullptr);
 }
 
 void IToolkitWindow::mouseEnter(const Hyprutils::Math::Vector2D& local) {
@@ -249,6 +308,10 @@ void IToolkitWindow::mouseMove(const Hyprutils::Math::Vector2D& local) {
 void IToolkitWindow::mouseButton(const Input::eMouseButton button, bool state) {
     m_events.mouseButton.emit(button, state);
 
+    // what's under the cursor might have been removed or hidden since it last moved
+    if (state && m_mainHoverElement && !reachable(m_mainHoverElement->m_el))
+        updateFocus(m_mousePos);
+
     m_mouseIsDown = state;
 
     if (state) {
@@ -265,40 +328,172 @@ void IToolkitWindow::mouseButton(const Input::eMouseButton button, bool state) {
         }
     }
 
+    if (state)
+        trackClick(button);
+
+    const auto COUNT = m_lastClick.button == button ? m_lastClick.count : 1;
+    const auto MODS  = g_backend ? g_backend->currentModifiers() : 0;
+
+    // takes a ref, handlers can drop the last one
+    const auto emitTo = [&](const SP<IElement> el) {
+        el->impl->m_externalEvents.mouseButton.emit(button, state);
+        el->impl->m_externalEvents.mouseButton2.emit({
+            .button     = button,
+            .down       = state,
+            .local      = m_mousePos - el->impl->position.pos(),
+            .modMask    = MODS,
+            .clickCount = COUNT,
+        });
+    };
+
     if (m_mainHoverElement && m_mainHoverElement->m_el)
-        m_mainHoverElement->m_el->impl->m_externalEvents.mouseButton.emit(button, state);
+        emitTo(m_mainHoverElement->m_el.lock());
 
     for (const auto& e : m_hoveredElements) {
         if (!e->m_el || (m_mainHoverElement && e->m_el == m_mainHoverElement->m_el))
             continue;
-        e->m_el->impl->m_externalEvents.mouseButton.emit(button, state);
+        emitTo(e->m_el.lock());
     }
 }
 
-void IToolkitWindow::mouseAxis(const Input::eAxisAxis axis, float delta) {
+void IToolkitWindow::trackClick(Input::eMouseButton button) {
+    const auto EL  = m_mainHoverElement ? m_mainHoverElement->m_el : WP<IElement>{};
+    const auto NOW = std::chrono::steady_clock::now();
+
+    const bool REPEATED = m_lastClick.button == button && m_lastClick.el == EL && NOW - m_lastClick.time <= MULTI_CLICK_TIME &&
+        m_lastClick.pos.distanceSq(m_mousePos) <= MULTI_CLICK_DISTANCE * MULTI_CLICK_DISTANCE;
+
+    m_lastClick = {
+        .button = button,
+        .el     = EL,
+        .pos    = m_mousePos,
+        .time   = NOW,
+        .count  = REPEATED ? m_lastClick.count + 1 : 1,
+    };
+}
+
+void IToolkitWindow::mouseAxis(const Input::SAxisEvent& ev) {
 
     if (m_mainHoverElement && m_mainHoverElement->m_el)
-        m_mainHoverElement->m_el->impl->m_externalEvents.mouseAxis.emit(axis, delta);
+        m_mainHoverElement->m_el->impl->m_externalEvents.mouseAxis.emit(ev);
 
     for (const auto& e : m_hoveredElements) {
         if (!e->m_el || (m_mainHoverElement && e->m_el == m_mainHoverElement->m_el))
             continue;
-        e->m_el->impl->m_externalEvents.mouseAxis.emit(axis, delta);
+        e->m_el->impl->m_externalEvents.mouseAxis.emit(ev);
     }
 }
 
 void IToolkitWindow::mouseLeave() {
+    // the release might never reach us
+    m_mouseIsDown = false;
+
     m_mainHoverElement.reset();
     m_hoveredElements.clear();
+    updateTooltipTarget(nullptr);
+}
+
+SP<IElement> IToolkitWindow::dropTargetAt(const Hyprutils::Math::Vector2D& coords) {
+    SP<IElement> target;
+    m_rootElement->impl->breadthfirst([&target, coords](SP<IElement> current) {
+        if (current->impl->userRequestedDrops && hitTest(current, coords))
+            target = current;
+    });
+
+    return target;
+}
+
+void IToolkitWindow::dragEnter(SP<IDragOffer> offer, const Hyprutils::Math::Vector2D& local) {
+    m_drag = {.offer = offer, .pos = local};
+
+    m_events.dragEnter.emit(SDragEvent{.offer = offer, .local = local});
+
+    updateDropTarget(local);
+}
+
+void IToolkitWindow::dragMotion(const Hyprutils::Math::Vector2D& local) {
+    if (!m_drag.offer)
+        return;
+
+    m_drag.pos = local;
+
+    m_events.dragMotion.emit(SDragEvent{.offer = m_drag.offer, .local = local});
+
+    updateDropTarget(local);
+}
+
+void IToolkitWindow::updateDropTarget(const Hyprutils::Math::Vector2D& coords) {
+    // hold refs: handlers can drop the last one
+    const auto OFFER  = m_drag.offer;
+    const auto TARGET = dropTargetAt(coords);
+
+    if (!OFFER)
+        return;
+
+    if (TARGET == m_drag.target) {
+        if (TARGET)
+            TARGET->impl->m_externalEvents.dragMotion.emit(SDragEvent{.offer = OFFER, .local = coords - TARGET->impl->position.pos()});
+        return;
+    }
+
+    if (const auto OLD = m_drag.target.lock())
+        OLD->impl->m_externalEvents.dragLeave.emit();
+
+    // whatever the old target accepted doesn't go for the new one
+    OFFER->accept(std::nullopt);
+    OFFER->setActions(HT_DND_ACTION_NONE, HT_DND_ACTION_NONE);
+
+    m_drag.target = TARGET;
+
+    if (TARGET)
+        TARGET->impl->m_externalEvents.dragEnter.emit(SDragEvent{.offer = OFFER, .local = coords - TARGET->impl->position.pos()});
+}
+
+void IToolkitWindow::dragLeave() {
+    if (!m_drag.offer)
+        return;
+
+    const auto TARGET = m_drag.target.lock();
+    m_drag            = {};
+
+    if (TARGET)
+        TARGET->impl->m_externalEvents.dragLeave.emit();
+
+    m_events.dragLeave.emit();
+}
+
+void IToolkitWindow::drop() {
+    if (!m_drag.offer)
+        return;
+
+    const auto DRAG   = std::exchange(m_drag, {});
+    const auto TARGET = DRAG.target.lock();
+
+    m_events.drop.emit(SDragEvent{.offer = DRAG.offer, .local = DRAG.pos});
+
+    // it might have been removed or hidden since the last motion
+    if (TARGET && reachable(TARGET))
+        TARGET->impl->m_externalEvents.drop.emit(SDragEvent{.offer = DRAG.offer, .local = DRAG.pos - TARGET->impl->position.pos()});
+}
+
+SP<IDragSource> IToolkitWindow::startDrag(SDragSourceData&& data) {
+    return nullptr;
+}
+
+void IToolkitWindow::setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn) {
+    m_keyFilter = std::move(fn);
 }
 
 void IToolkitWindow::keyboardKey(const Input::SKeyboardKeyEvent& ev) {
-    m_events.keyboardKey.emit(ev);
-
-    if (!m_keyboardFocus)
+    // a copy, the filter can replace itself
+    if (const auto FILTER = m_keyFilter; FILTER && FILTER(ev))
         return;
 
-    m_keyboardFocus->impl->m_externalEvents.key.emit(ev);
+    m_events.keyboardKey.emit(ev);
+
+    // hold a ref: handlers can drop the last one
+    if (const auto FOCUS = m_keyboardFocus.lock(); FOCUS)
+        FOCUS->impl->m_externalEvents.key.emit(ev);
 }
 
 void IToolkitWindow::unfocusKeyboard() {

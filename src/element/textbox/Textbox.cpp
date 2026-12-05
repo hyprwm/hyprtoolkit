@@ -1,5 +1,6 @@
 #include "Textbox.hpp"
 
+#include <hyprtoolkit/core/Markup.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <tuple>
@@ -33,14 +34,20 @@ void CTextboxElement::init() {
     m_impl->text = CTextBuilder::begin()
                        ->text(std::string{m_impl->data.text})
                        ->color([] { return g_palette->m_colors.text; })
-                       ->callback([this] { impl->window->scheduleReposition(impl->self); })
+                       ->callback([this] {
+                           if (impl->window)
+                               impl->window->scheduleReposition(impl->self);
+                       })
                        ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
                        ->commence();
 
     m_impl->placeholder = CTextBuilder::begin()
                               ->text(std::string{m_impl->data.placeholder})
                               ->color([] { return g_palette->m_colors.text.darken(0.4F); })
-                              ->callback([this] { impl->window->scheduleReposition(impl->self); })
+                              ->callback([this] {
+                                  if (impl->window)
+                                      impl->window->scheduleReposition(impl->self);
+                              })
                               ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
                               ->commence();
 
@@ -115,6 +122,7 @@ void CTextboxElement::init() {
         if (impl->window)
             impl->window->setIMTo(impl->position, m_impl->data.text, m_impl->inputState.cursor);
         m_impl->bg->rebuild()->borderColor([] { return g_palette->m_colors.alternateBase.brighten(0.5F); })->commence();
+        m_impl->notifyFocus(true);
     });
 
     m_impl->listeners.leave = impl->m_externalEvents.keyboardLeave.listen([this] {
@@ -122,18 +130,22 @@ void CTextboxElement::init() {
         if (impl->window)
             impl->window->resetIM();
         m_impl->bg->rebuild()->borderColor([] { return g_palette->m_colors.alternateBase; })->commence();
+        m_impl->notifyFocus(false);
     });
 
     m_impl->listeners.key = impl->m_externalEvents.key.listen([this](const Input::SKeyboardKeyEvent& ev) {
-        if (ev.xkbKeysym == XKB_KEY_BackSpace) {
-            if (m_impl->inputState.cursor == 0)
-                return;
+        if (!ev.down)
+            return;
 
+        if (ev.xkbKeysym == XKB_KEY_BackSpace) {
             if (m_impl->hasSelect()) {
                 m_impl->removeSelectedText();
                 m_impl->updateLabel(true);
                 return;
             }
+
+            if (m_impl->inputState.cursor == 0)
+                return;
 
             if ((ev.modMask & Input::HT_MODIFIER_CTRL_SHIFT) == Input::HT_MODIFIER_CTRL_SHIFT)
                 m_impl->inputState.selectBegin = m_impl->moveLineBackwards();
@@ -149,14 +161,14 @@ void CTextboxElement::init() {
         }
 
         if (ev.xkbKeysym == XKB_KEY_Delete) {
-            if (m_impl->inputState.cursor == m_impl->data.text.length())
-                return;
-
             if (m_impl->hasSelect()) {
                 m_impl->removeSelectedText();
                 m_impl->updateLabel(true);
                 return;
             }
+
+            if (m_impl->inputState.cursor == m_impl->data.text.length())
+                return;
 
             m_impl->inputState.selectBegin = m_impl->inputState.cursor;
             if ((ev.modMask & Input::HT_MODIFIER_CTRL_SHIFT) == Input::HT_MODIFIER_CTRL_SHIFT)
@@ -334,6 +346,17 @@ void CTextboxElement::init() {
             return;
         }
 
+        if ((ev.xkbKeysym == XKB_KEY_Return || ev.xkbKeysym == XKB_KEY_KP_Enter) && !m_impl->data.multiline) {
+            if (ev.repeat || !m_impl->data.onSubmit)
+                return;
+
+            // copies, the callback can rebuild or drop us
+            const auto ONSUBMIT = m_impl->data.onSubmit;
+            const auto TEXT     = m_impl->data.text;
+            ONSUBMIT(m_impl->self.lock(), TEXT);
+            return;
+        }
+
         if (ev.xkbKeysym == XKB_KEY_Escape) {
             if (impl->window)
                 impl->window->unfocusKeyboard();
@@ -344,16 +367,13 @@ void CTextboxElement::init() {
         }
 
         if ((ev.xkbKeysym == XKB_KEY_A || ev.xkbKeysym == XKB_KEY_a) && ev.modMask & Input::HT_MODIFIER_CTRL) {
-            m_impl->inputState.selectBegin = 0;
-            m_impl->inputState.selectEnd   = m_impl->data.text.length();
-            m_impl->inputState.cursor      = m_impl->inputState.selectEnd;
-            m_impl->updateSelect();
-            m_impl->updateCursor();
+            selectAll();
             return;
         }
 
         if ((ev.xkbKeysym == XKB_KEY_C || ev.xkbKeysym == XKB_KEY_c) && (ev.modMask & Input::HT_MODIFIER_CTRL)) {
-            if (m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
+            // what's masked on screen doesn't belong in the clipboard
+            if (!m_impl->data.password && m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
                 const auto begin = std::min(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 const auto end   = std::max(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 g_backendServices->clipboard->setText(m_impl->data.text.substr(begin, end - begin));
@@ -362,7 +382,8 @@ void CTextboxElement::init() {
         }
 
         if ((ev.xkbKeysym == XKB_KEY_X || ev.xkbKeysym == XKB_KEY_x) && (ev.modMask & Input::HT_MODIFIER_CTRL)) {
-            if (m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
+            // what's masked on screen doesn't belong in the clipboard
+            if (!m_impl->data.password && m_impl->hasSelect() && g_backendServices && g_backendServices->clipboard) {
                 const auto begin = std::min(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 const auto end   = std::max(m_impl->inputState.selectBegin, m_impl->inputState.selectEnd);
                 g_backendServices->clipboard->setText(m_impl->data.text.substr(begin, end - begin));
@@ -395,13 +416,22 @@ void CTextboxElement::init() {
         if (ev.utf8.empty())
             return;
 
-        if ((ev.utf8 == "\n" || ev.utf8 == "\r") && !m_impl->data.multiline)
+        // shortcuts we don't handle, not text
+        if (ev.modMask & (Input::HT_MODIFIER_CTRL | Input::HT_MODIFIER_ALT | Input::HT_MODIFIER_META))
             return;
+
+        // Enter comes in as a carriage return
+        const bool NEWLINE = ev.utf8 == "\n" || ev.utf8 == "\r";
+
+        if (NEWLINE && !m_impl->data.multiline)
+            return;
+
+        const std::string INPUT = NEWLINE ? "\n" : ev.utf8;
 
         m_impl->removeSelectedText();
 
-        m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, ev.utf8);
-        m_impl->inputState.cursor += ev.utf8.length();
+        m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, INPUT);
+        m_impl->inputState.cursor += INPUT.length();
         m_impl->updateLabel(true);
     });
 
@@ -497,6 +527,27 @@ std::tuple<ssize_t, ssize_t> CTextboxElement::selection() const {
     return {m_impl->inputState.selectBegin, m_impl->inputState.selectEnd};
 }
 
+void CTextboxElement::setSelection(size_t begin, size_t end) {
+    const auto BEGIN = m_impl->clampToChar(std::min(begin, end));
+    const auto END   = m_impl->clampToChar(std::max(begin, end));
+
+    m_impl->inputState.cursor = END;
+
+    if (BEGIN == END)
+        m_impl->clearSelect();
+    else {
+        m_impl->inputState.selectBegin = BEGIN;
+        m_impl->inputState.selectEnd   = END;
+        m_impl->updateSelect();
+    }
+
+    m_impl->updateCursor();
+}
+
+void CTextboxElement::selectAll() {
+    setSelection(0, m_impl->data.text.length());
+}
+
 void STextboxImpl::updateLabel(bool textEdited) {
     if (data.text.empty()) {
         bgInnerCont->removeChild(text);
@@ -506,21 +557,16 @@ void STextboxImpl::updateLabel(bool textEdited) {
         bgInnerCont->addChild(text);
     }
 
-    if (!data.password) {
-        auto fullLabel = data.text;
-        if (!inputState.imText.empty())
-            fullLabel.insert(inputState.cursor, "<u>" + inputState.imText + "</u>");
+    // labels are markup, what the user types isn't
+    const auto DISPLAYED = data.password ? std::string(UTF8::length(data.text), '*') : data.text;
+    const auto CURSOR    = std::min(srcToDisplay(inputState.cursor), DISPLAYED.length());
 
-        text->rebuild()->text(std::move(fullLabel))->commence();
-    } else {
-        std::string pwdText(UTF8::length(data.text), '*');
+    auto       fullLabel = Markup::escape(DISPLAYED.substr(0, CURSOR));
+    if (!inputState.imText.empty())
+        fullLabel += "<u>" + Markup::escape(inputState.imText) + "</u>";
+    fullLabel += Markup::escape(DISPLAYED.substr(CURSOR));
 
-        auto        fullLabel = inputState.imText.empty() ? //
-            pwdText :                                       //
-            pwdText.insert(srcToDisplay(inputState.cursor), "<u>" + inputState.imText + "</u>");
-
-        text->rebuild()->text(std::move(fullLabel))->commence();
-    }
+    text->rebuild()->text(std::move(fullLabel))->commence();
 
     updateCursor();
 
@@ -534,6 +580,8 @@ void CTextboxElement::imCommitNewText(const std::string& s) {
 }
 
 void CTextboxElement::imApplyText() {
+    m_impl->removeSelectedText();
+
     m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, m_impl->inputState.imText);
     m_impl->inputState.cursor += m_impl->inputState.imText.length();
     m_impl->inputState.imText.clear();
@@ -564,7 +612,7 @@ void STextboxImpl::updateCursor() {
         cursor->setAbsolutePosition({XPOS, 0.F});
     }
 
-    if (self->impl->window)
+    if (self->focused())
         self->impl->window->setIMTo(self->impl->position.copy().translate({std::clamp(XPOS, 0.F, sc<float>(self->impl->position.w)), 0.F}), data.text, inputState.cursor);
 
     g_positioner->repositionNeeded(cursor);
@@ -586,6 +634,15 @@ bool CTextboxElement::focused() const {
 
 void CTextboxElement::paint() {
     ;
+}
+
+void STextboxImpl::notifyFocus(bool focused) {
+    if (!data.onFocusChanged)
+        return;
+
+    // a copy, the callback can rebuild us
+    const auto ONFOCUSCHANGED = data.onFocusChanged;
+    ONFOCUSCHANGED(self.lock(), focused);
 }
 
 void STextboxImpl::clearSelect() {
@@ -746,6 +803,17 @@ size_t STextboxImpl::moveWordForwards() const {
     auto spaceAfterCursor = data.text.find_first_of(' ', searchStartPos);
     spaceAfterCursor      = spaceAfterCursor == std::string::npos ? data.text.length() : spaceAfterCursor;
     return spaceAfterCursor;
+}
+
+size_t STextboxImpl::clampToChar(size_t byte) const {
+    byte = std::min(byte, data.text.length());
+
+    // in the middle of one, go to where it starts
+    while (byte > 0 && byte < data.text.length() && (data.text[byte] & 0xC0) == 0x80) {
+        --byte;
+    }
+
+    return byte;
 }
 
 size_t STextboxImpl::moveCharBackwards() const {

@@ -50,6 +50,7 @@ void CComboboxElement::init() {
 
     m_impl->label = CTextBuilder::begin()
                         ->text(m_impl->data.items.empty() ? "" : std::string{m_impl->data.items.at(m_impl->data.currentItem)})
+                        ->markup(m_impl->data.markup)
                         ->color([] { return g_palette->m_colors.text; })
                         ->callback([this] {
                             if (impl->window)
@@ -164,6 +165,7 @@ void CComboboxElement::openDropdown() {
     for (size_t i = 0; i < m_impl->data.items.size(); ++i) {
         m_impl->dropdown.buttons.emplace_back(CButtonBuilder::begin()
                                                   ->label(std::string{m_impl->data.items.at(i)})
+                                                  ->markup(m_impl->data.markup)
                                                   ->noBorder(true)
                                                   ->noBg(true)
                                                   ->alignText(HT_FONT_ALIGN_LEFT)
@@ -175,6 +177,10 @@ void CComboboxElement::openDropdown() {
                                                       setSelection(i);
                                                       if (m_impl->data.onChanged)
                                                           m_impl->data.onChanged(m_impl->self.lock(), i);
+
+                                                      // onChanged can drop us
+                                                      if (!self)
+                                                          return;
 
                                                       g_backend->addIdle([this, self = m_impl->self, lifetime] {
                                                           if (!self || !lifetime)
@@ -221,7 +227,7 @@ void CComboboxElement::setCurrent(size_t current) {
 }
 
 void CComboboxElement::updateLabel(const std::string& str) {
-    m_impl->label->rebuild()->text(std::string{str})->commence();
+    m_impl->label->rebuild()->text(std::string{str})->markup(m_impl->data.markup)->commence();
 }
 
 void CComboboxElement::replaceData(const SComboboxData& data) {

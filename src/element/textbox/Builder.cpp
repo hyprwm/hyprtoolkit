@@ -24,6 +24,16 @@ SP<CTextboxBuilder> CTextboxBuilder::onTextEdited(std::function<void(SP<CTextbox
     return m_self.lock();
 }
 
+SP<CTextboxBuilder> CTextboxBuilder::onSubmit(std::function<void(SP<CTextboxElement>, const std::string&)>&& x) {
+    m_data->onSubmit = std::move(x);
+    return m_self.lock();
+}
+
+SP<CTextboxBuilder> CTextboxBuilder::onFocusChanged(std::function<void(SP<CTextboxElement>, bool)>&& x) {
+    m_data->onFocusChanged = std::move(x);
+    return m_self.lock();
+}
+
 SP<CTextboxBuilder> CTextboxBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();

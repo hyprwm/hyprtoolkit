@@ -117,6 +117,59 @@ TEST(Element, sliderReportsRangeValue) {
     EXPECT_NEAR(foreground->impl->position.w / background->impl->position.w, 0.25, 0.001);
 }
 
+TEST(Element, sliderSetValueDoesNotNotify) {
+    Tests::Tricks::createBackendSupport();
+
+    int        changes                  = 0;
+    const auto slider                   = CSliderBuilder::begin()->min(0)->max(10)->val(0)->onChanged([&changes](SP<CSliderElement>, float) { ++changes; })->commence();
+    const auto [background, foreground] = sliderTrack(slider);
+
+    slider->setValue(5);
+    EXPECT_FLOAT_EQ(slider->value(), 5.F);
+    EXPECT_FLOAT_EQ(foreground->preferredSize({100, 10})->x, 50.F);
+
+    slider->setValue(100);
+    EXPECT_FLOAT_EQ(slider->value(), 10.F);
+
+    EXPECT_EQ(changes, 0);
+}
+
+TEST(Element, sliderReportsReleases) {
+    Tests::Tricks::createBackendSupport();
+
+    std::vector<float> released;
+    const auto         slider = CSliderBuilder::begin()
+                                    ->min(0)
+                                    ->max(100)
+                                    ->val(0)
+                                    ->onReleased([&released](SP<CSliderElement>, float value) { released.emplace_back(value); })
+                                    ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 30}})
+                                    ->commence();
+    g_positioner->position(slider, {{}, {100, 30}});
+
+    auto& events = slider->impl->m_externalEvents;
+
+    // not a drag
+    events.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, false);
+    events.mouseLeave.emit();
+    EXPECT_TRUE(released.empty());
+
+    events.mouseMove.emit(Vector2D{25, 10});
+    events.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    events.mouseMove.emit(Vector2D{50, 10});
+    EXPECT_TRUE(slider->sliding());
+    EXPECT_TRUE(released.empty());
+
+    events.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, false);
+    EXPECT_FALSE(slider->sliding());
+    EXPECT_EQ(released, std::vector<float>{slider->value()});
+
+    // a drag cut short is over, too
+    events.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    events.mouseLeave.emit();
+    EXPECT_EQ(released.size(), 2);
+}
+
 TEST(Element, sliderDegenerateRangeIsFinite) {
     Tests::Tricks::createBackendSupport();
 

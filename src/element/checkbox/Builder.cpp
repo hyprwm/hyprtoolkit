@@ -9,6 +9,16 @@ SP<CCheckboxBuilder> CCheckboxBuilder::begin() {
     return p;
 }
 
+SP<CCheckboxBuilder> CCheckboxBuilder::label(std::string&& s) {
+    m_data->label = std::move(s);
+    return m_self.lock();
+}
+
+SP<CCheckboxBuilder> CCheckboxBuilder::markup(bool x) {
+    m_data->markup = x;
+    return m_self.lock();
+}
+
 SP<CCheckboxBuilder> CCheckboxBuilder::onToggled(std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)>&& f) {
     m_data->onToggled = std::move(f);
     return m_self.lock();

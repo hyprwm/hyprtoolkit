@@ -1,5 +1,6 @@
 #pragma once
 
+#include <hyprutils/math/Misc.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 #include <hyprgraphics/resource/resources/AsyncResource.hpp>
 
@@ -43,7 +44,8 @@ namespace Hyprtoolkit {
         bool                              m_allocated = false;
         GLuint                            m_texID     = 0;
         eImageFitMode                     m_fitMode   = IMAGE_FIT_MODE_STRETCH;
-        Hyprutils::Math::Vector2D         m_size      = {};
+        Hyprutils::Math::Vector2D         m_size      = {}; // upright
+        Hyprutils::Math::eTransform       m_transform = Hyprutils::Math::HYPRUTILS_TRANSFORM_NORMAL;
 
         ASP<Hyprgraphics::IAsyncResource> m_resource;
         WP<SBackendLifetime>              m_lifetime;

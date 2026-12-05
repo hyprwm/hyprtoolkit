@@ -47,7 +47,109 @@ TEST(Element, scrollAreaClampsToContentOverflow) {
     scroll->setScroll({300, 120});
     EXPECT_FLOAT_EQ(scroll->getCurrentScroll().x, 0.F);
 
+    EXPECT_EQ(scroll->getMaxScroll(), Vector2D(0, 400));
+
     root.reset();
+}
+
+// a wheel notch is only ~15px, so the area boosts it. Touchpads already scroll by the pixel.
+TEST(Element, scrollAreaBoostsWheelOnly) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox area = {{}, {200, 100}};
+
+    auto       root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto       scroll  = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto       content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+    g_positioner->position(root, area);
+    g_positioner->positionChildren(root);
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F, .source = Input::AXIS_SOURCE_FINGER});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 15.F);
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F, .value120 = 120, .source = Input::AXIS_SOURCE_WHEEL});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 75.F);
+}
+
+TEST(Element, scrollAreaEnsuresVisibility) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox area = {{}, {200, 100}};
+
+    auto       root   = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto       scroll = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto       column = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    scroll->addChild(column);
+    root->addChild(scroll);
+
+    std::vector<SP<IElement>> rows;
+    const auto                addRow = [&](float height = 40.F) {
+        rows.emplace_back(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, height}})->commence());
+        column->addChild(rows.back());
+    };
+
+    for (size_t i = 0; i < 10; ++i) {
+        addRow();
+    }
+
+    const auto scrollTo = [&](const auto& what) {
+        scroll->ensureVisible(what);
+        g_positioner->position(root, area);
+        return scroll->getCurrentScroll().y;
+    };
+
+    // never laid out so far. Its end goes to the end of the viewport
+    EXPECT_FLOAT_EQ(scrollTo(rows.at(5)), 140.F);
+
+    // already there
+    EXPECT_FLOAT_EQ(scrollTo(rows.at(4)), 140.F);
+
+    // the beginning when it's above
+    EXPECT_FLOAT_EQ(scrollTo(rows.at(1)), 40.F);
+
+    // just added
+    addRow(150.F);
+    EXPECT_FLOAT_EQ(scrollTo(rows.back()), 400.F); // too big to fit
+
+    EXPECT_FLOAT_EQ(scrollTo(CBox{0, 90, 10, 10}), 90.F);
+
+    // not ours
+    EXPECT_FLOAT_EQ(scrollTo(SP<IElement>{root}), 90.F);
+
+    // only once, scrolling away stays
+    scroll->setScroll({0, 0});
+    g_positioner->position(root, area);
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 0.F);
+}
+
+TEST(Element, scrollAreaReportsScrolling) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox          area = {{}, {200, 100}};
+
+    std::vector<double> scrolls;
+    auto                root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto                scroll  = CScrollAreaBuilder::begin()
+                                      ->scrollY(true)
+                                      ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})
+                                      ->onScrolled([&scrolls](SP<CScrollAreaElement>, const Vector2D& pos) { scrolls.emplace_back(pos.y); })
+                                      ->commence();
+    auto                content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+    g_positioner->position(root, area);
+    EXPECT_TRUE(scrolls.empty());
+
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F});
+    scroll->setScroll({0, 1000});
+    scroll->setScroll({0, 2000}); // already at the end
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 15.F});
+
+    EXPECT_EQ(scrolls, (std::vector<double>{15, 400}));
 }
 
 TEST(Element, scrollAreaRebuild) {
@@ -66,7 +168,7 @@ TEST(Element, scrollAreaRebuild) {
 
     const auto rebuilt = scroll->rebuild()->blockUserScroll(true)->commence();
     scroll->setScroll({0, 100});
-    scroll->impl->m_externalEvents.mouseAxis.emit(Input::AXIS_AXIS_VERTICAL, 50.F);
+    scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 50.F});
 
     EXPECT_EQ(rebuilt, scroll);
     EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 100.F);
@@ -151,6 +253,40 @@ TEST(Element, scrollAreaThumbTracksScroll) {
 
     const auto bottom = strip->impl->children.at(1)->impl->position;
     EXPECT_NEAR(bottom.y + bottom.h, stripBox.y + stripBox.h - 2.F, 1.5F);
+
+    root.reset();
+}
+
+// regression: the content reached under the scrollbar. being deeper in the tree, it drew over
+// the bar and took its input, so the bar could not be grabbed. a shown bar now gets a gutter.
+TEST(Element, scrollAreaContentLeavesRoomForTheScrollbar) {
+    Tests::Tricks::createBackendSupport();
+
+    const CBox area = {{}, {200, 100}};
+
+    auto       root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {area.w, area.h}})->commence();
+    auto       scroll  = CScrollAreaBuilder::begin()->scrollY(true)->showScrollbar(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    auto       content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 500}})->commence();
+
+    scroll->addChild(content);
+    root->addChild(scroll);
+
+    g_positioner->position(root, area);
+
+    ASSERT_EQ(scroll->impl->children.size(), 2u);
+    const auto strip = scroll->impl->children.at(1)->impl->position;
+    EXPECT_FLOAT_EQ(content->impl->position.x + content->impl->position.w, strip.x);
+
+    // the overflow is measured against what's left beside the bar
+    scroll->setScroll({0, 1000});
+    EXPECT_FLOAT_EQ(scroll->getCurrentScroll().y, 400.F);
+
+    // once everything fits, the bar and its gutter go away
+    content->rebuild()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 50}})->commence();
+    g_positioner->position(root, area);
+
+    EXPECT_EQ(scroll->impl->children.size(), 1u);
+    EXPECT_FLOAT_EQ(content->impl->position.w, area.w);
 
     root.reset();
 }

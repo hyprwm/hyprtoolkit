@@ -2,6 +2,7 @@
 
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
+#include "../types/CornerRadii.hpp"
 #include "../palette/Color.hpp"
 #include "../palette/Gradient.hpp"
 
@@ -22,6 +23,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderColor(colorFn&&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderGradient(gradientFn&&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        rounding(int);
+        Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        rounding(const SCornerRadii&);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        borderThickness(int);
         Hyprutils::Memory::CSharedPointer<CRectangleBuilder>        size(CDynamicSize&&);
 

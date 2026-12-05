@@ -21,6 +21,7 @@ namespace Hyprtoolkit::Asset {
 
         // svg / icon entries are keyed per-resolution by the caller (see
         // CImageElement::getCacheString), so a flat string match here is enough.
+        // Entries still loading aren't returned: they never finish if their owner dies.
         SP<CAssetCacheEntry> get(const std::string_view& source);
         void                 cache(SP<CAssetCacheEntry> entry);
 

@@ -32,6 +32,9 @@ SP<CButtonElement> CButtonElement::create(const SButtonData& data) {
     auto p          = SP<CButtonElement>(new CButtonElement(data));
     p->impl->self   = p;
     p->m_impl->self = p;
+
+    // needs self, children added without it have no parent
+    p->addChild(p->m_impl->background);
     return p;
 }
 
@@ -48,6 +51,7 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
 
     m_impl->label = CTextBuilder::begin()
                         ->text(std::string{data.label})
+                        ->markup(data.markup)
                         ->fontSize(CFontSize{data.fontSize})
                         ->fontFamily(std::string{data.fontFamily})
                         ->color([impl = m_impl.get()] {
@@ -74,7 +78,6 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
         true);
     m_impl->label->setPositionFlag(HT_POSITION_FLAG_VCENTER, true);
 
-    addChild(m_impl->background);
     m_impl->background->addChild(m_impl->label);
     m_impl->label->setMargin(BUTTON_PAD);
 
@@ -154,6 +157,7 @@ void CButtonElement::replaceData(const SButtonData& data) {
 
     m_impl->label->rebuild()
         ->text(std::string{data.label})
+        ->markup(data.markup)
         ->fontSize(CFontSize{data.fontSize})
         ->fontFamily(std::string{data.fontFamily})
         ->color([impl = m_impl.get()] {

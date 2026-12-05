@@ -10,6 +10,7 @@
 namespace Hyprtoolkit {
     struct SButtonData {
         std::string                                                            label      = "Click me";
+        bool                                                                   markup     = true;
         bool                                                                   noBorder   = false;
         bool                                                                   noBg       = false;
         bool                                                                   accent     = false;

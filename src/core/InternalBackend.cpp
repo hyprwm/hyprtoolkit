@@ -1,5 +1,10 @@
 #include "InternalBackend.hpp"
 
+#include <hyprtoolkit/core/Timer.hpp>
+
+#include "BackendContext.hpp"
+#include "platforms/WaylandPlatform.hpp"
+#include "../helpers/Clipboard.hpp"
 #include "../helpers/Env.hpp"
 
 #include <print>
@@ -9,3 +14,33 @@ using namespace Hyprtoolkit;
 
 IBackend::~IBackend() = default;
 IBackend::IBackend()  = default;
+
+ASP<CTimer> IBackend::addTimer(const TimerDuration& timeout, std::function<void()>&& fn) {
+    return addTimer(timeout, [fn = std::move(fn)](ASP<CTimer>, void*) { fn(); }, nullptr);
+}
+
+void IClipboard::setData(std::vector<SClipboardOffer>&& offers) {
+    if (const auto TEXT = Clipboard::textOf(offers); TEXT)
+        setText(*TEXT);
+}
+
+SP<IClipboard> IBackend::clipboard() {
+    if (!g_backendServices)
+        return nullptr;
+
+    return g_backendServices->clipboard;
+}
+
+std::expected<SP<IScreencopySession>, eScreencopyError> IBackend::createScreencopySession(const SP<IOutput>& output, const SScreencopyOptions& options) {
+    if (!g_waylandPlatform)
+        return std::unexpected(SCREENCOPY_ERROR_UNSUPPORTED);
+
+    return g_waylandPlatform->createScreencopySession(output, options);
+}
+
+SP<CRepeatingTimer> IBackend::addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn) {
+    auto timer    = SP<CRepeatingTimer>(new CRepeatingTimer(interval, std::move(fn)));
+    timer->m_self = timer;
+    timer->arm();
+    return timer;
+}

@@ -19,6 +19,9 @@
 namespace Hyprtoolkit {
 
     struct SElementInternalData;
+    struct SDragEvent;
+    struct SDragSourceData;
+    class IDragSource;
 
     using colorFn = std::function<CHyprColor()>;
 
@@ -53,9 +56,17 @@ namespace Hyprtoolkit {
         virtual void setPositionFlag(ePositionFlag flag, bool set);
         virtual void setAbsolutePosition(const Hyprutils::Math::Vector2D& offset);
         virtual void addChild(Hyprutils::Memory::CSharedPointer<IElement> child);
+        // like addChild, but at an index. Moves the child there if it's already in. Past the end is the end
+        virtual void insertChild(Hyprutils::Memory::CSharedPointer<IElement> child, size_t index);
         virtual void removeChild(Hyprutils::Memory::CSharedPointer<IElement> child);
         virtual void clearChildren();
         virtual void setMargin(float thick);
+
+        // hidden elements, along with their children, take up no space, aren't drawn and get no input.
+        // use setOpacity(0) to keep the space instead
+        void         setVisible(bool visible);
+        bool         visible() const;
+
         virtual void setGrouped(bool grouped);
 
         // this will make this element get mouse input, then you can get events
@@ -64,13 +75,33 @@ namespace Hyprtoolkit {
         virtual void setMouseLeave(std::function<void()>&& fn);
         virtual void setMouseMove(std::function<void(const Hyprutils::Math::Vector2D&)>&& fn);
         virtual void setMouseButton(std::function<void(Input::eMouseButton, bool)>&& fn);
+        // like setMouseButton, but with the position, the modifiers and the click count
+        virtual void setMouseButton2(std::function<void(const Input::SMouseButtonEvent&)>&& fn);
         virtual void setMouseAxis(std::function<void(Input::eAxisAxis, float)>&& fn);
+        // like setMouseAxis, but with the wheel steps and the source of the scroll
+        virtual void setMouseAxis2(std::function<void(const Input::SAxisEvent&)>&& fn);
+        // the cursor over this element, if it gets mouse input. std::nullopt goes back to the element's own
+        void         setPointerShape(std::optional<ePointerShape> shape);
         virtual void setReceivesTouch(bool x);
         virtual void setTouchDown(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchMotion(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchUp(std::function<void(const Input::STouchEvent&)>&& fn);
         virtual void setTouchCancel(std::function<void(const Input::STouchEvent&)>&& fn);
 
+        // this will make this element a drop target, then you get drag events while something is dragged over it.
+        // accept the offer in the enter or motion handler to get the drop
+        void setReceivesDrops(bool x);
+        void setDragEnter(std::function<void(const SDragEvent&)>&& fn);
+        void setDragMotion(std::function<void(const SDragEvent&)>&& fn);
+        void setDragLeave(std::function<void()>&& fn);
+        // the drag was dropped on this element. There's no leave after it
+        void setDrop(std::function<void(const SDragEvent&)>&& fn);
+
+        // start dragging something out of this element. Call it from a mouse or touch handler while the
+        // button or finger is still down, e.g. once it moved far enough. Null if it couldn't start
+        Hyprutils::Memory::CSharedPointer<IDragSource> startDrag(SDragSourceData&& data);
+
+        // tooltips don't capture mouse input, parents keep receiving it
         virtual void setTooltip(std::string&&);
 
         virtual void setRepositioned(std::function<void()>&& fn);
@@ -83,6 +114,13 @@ namespace Hyprtoolkit {
         void animateOpacity(const SAnimation& animation);
         void animateGeometry(const SAnimation& animation);
         void setOpacity(float opacity);
+
+        // re-evaluates the color functions of this element and everything in it, without a rebuild
+        void refreshColors();
+
+        // the size the element wants to be, without laying anything out. Works outside of a window, too.
+        // an axis of maxSize that's 0 is unconstrained. Percentage sizes count as fitting the content
+        Hyprutils::Math::Vector2D measure(const Hyprutils::Math::Vector2D& maxSize = {});
 
         // forces a reposition right now, useful for pre-calculating expected sizes
         virtual void forceReposition();

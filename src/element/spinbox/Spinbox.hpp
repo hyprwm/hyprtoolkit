@@ -50,6 +50,7 @@ namespace Hyprtoolkit {
     struct SSpinboxData {
         std::string                                                                     label       = "Choose one";
         std::vector<std::string>                                                        items       = {"Item A", "Item B"};
+        bool                                                                            markup      = true;
         size_t                                                                          currentItem = 0;
         std::function<void(Hyprutils::Memory::CSharedPointer<CSpinboxElement>, size_t)> onChanged;
         CDynamicSize                                                                    size{CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {}};

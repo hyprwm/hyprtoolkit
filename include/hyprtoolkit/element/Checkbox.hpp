@@ -7,6 +7,7 @@
 #include <hyprutils/memory/UniquePtr.hpp>
 
 #include <functional>
+#include <string>
 
 namespace Hyprtoolkit {
 
@@ -24,12 +25,15 @@ namespace Hyprtoolkit {
         ~CCheckboxBuilder() = default;
 
         static Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> begin();
-        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder>        onToggled(std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)>&&);
-        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder>        toggled(bool);
-        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder>        style(eCheckboxStyle);
-        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder>        size(CDynamicSize&&);
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder>        label(std::string&&);
+        // whether the label is markup, on by default
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> markup(bool);
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> onToggled(std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)>&&);
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> toggled(bool);
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> style(eCheckboxStyle);
+        Hyprutils::Memory::CSharedPointer<CCheckboxBuilder> size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CCheckboxElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CCheckboxElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CCheckboxBuilder> m_self;
@@ -55,6 +59,7 @@ namespace Hyprtoolkit {
         static Hyprutils::Memory::CSharedPointer<CCheckboxElement> create(const SCheckboxData& data);
 
         void                                                       replaceData(const SCheckboxData& data);
+        void                                                       updateLabel();
 
         virtual void                                               paint();
         virtual void                                               reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize = {-1, -1});

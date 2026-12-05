@@ -2,9 +2,16 @@
 
 #include <layout/Positioner.hpp>
 #include <element/Element.hpp>
+#include <hyprtoolkit/element/Button.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/RowLayout.hpp>
 #include <hyprtoolkit/element/ColumnLayout.hpp>
+#include <hyprtoolkit/element/Text.hpp>
+
+#include <cmath>
+#include <optional>
+
+#include "../tricks/Tricks.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -46,6 +53,108 @@ TEST(Positioner, main) {
     EXPECT_EQ(columnLayoutLeft->impl->position, CBox(4, 4, 100, 992));
     EXPECT_EQ(columnLayoutRight->impl->position, CBox(114, 4, 200, 610));
     EXPECT_EQ(childRight2->impl->position, CBox(114, 314, 200, 300));
+}
+
+TEST(Positioner, measure) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text   = CTextBuilder::begin()->text("Hello World Foo Bar Baz")->noEllipsize(true)->commence();
+    const auto box    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 20}})->commence();
+    const auto inner  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    const auto column = CColumnLayoutBuilder::begin()->gap(5)->commence();
+    column->setMargin(3);
+    inner->addChild(text);
+    column->addChild(inner);
+    column->addChild(box);
+
+    const auto TEXT = text->measure();
+    EXPECT_GT(TEXT.x, 0);
+    EXPECT_GT(TEXT.y, 0);
+    EXPECT_EQ(column->measure(), TEXT + Vector2D(6, 20 + 5 + 6));
+
+    // wraps
+    const auto NARROW = column->measure({std::floor(TEXT.x / 2), 0.0});
+    EXPECT_LE(NARROW.x, std::floor(TEXT.x / 2));
+    EXPECT_GT(NARROW.y, column->measure().y);
+
+    // nothing was laid out for it
+    EXPECT_FALSE(column->impl->positionerData);
+    EXPECT_EQ(text->impl->position, CBox{});
+}
+
+TEST(Positioner, layoutAlign) {
+    const auto BOX    = [] { return CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 20}})->commence(); };
+    const auto row    = CRowLayoutBuilder::begin()->commence();
+    const auto column = CColumnLayoutBuilder::begin()->commence();
+    const auto inRow = BOX(), inColumn = BOX();
+    row->addChild(inRow);
+    column->addChild(inColumn);
+
+    const auto place = [&](std::optional<eLayoutAlign> align) {
+        if (align) {
+            row->rebuild()->align(*align)->commence();
+            column->rebuild()->align(*align)->commence();
+        }
+
+        g_positioner->position(row, {5, 5, 100, 100});
+        g_positioner->position(column, {5, 5, 100, 100});
+    };
+
+    place(std::nullopt);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 45, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(50, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_START);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 5, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(5, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_END);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 85, 10, 20));
+    EXPECT_EQ(inColumn->impl->position, CBox(95, 5, 10, 20));
+
+    place(HT_LAYOUT_ALIGN_STRETCH);
+    EXPECT_EQ(inRow->impl->position, CBox(5, 5, 10, 100));
+    EXPECT_EQ(inColumn->impl->position, CBox(5, 5, 100, 20));
+}
+
+TEST(Positioner, layoutJustify) {
+    const auto row = CRowLayoutBuilder::begin()->gap(5)->commence();
+
+    for (size_t i = 0; i < 3; ++i) {
+        row->addChild(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {10, 10}})->commence());
+    }
+
+    const auto place = [&row](eLayoutJustify justify) {
+        row->rebuild()->justify(justify)->commence();
+        g_positioner->position(row, {0, 0, 100, 10});
+
+        std::vector<double> positions;
+        for (const auto& child : row->impl->children) {
+            positions.emplace_back(child->impl->position.x);
+        }
+        return positions;
+    };
+
+    using Positions = std::vector<double>;
+
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_START), (Positions{0, 15, 30}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_CENTER), (Positions{30, 45, 60}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_END), (Positions{60, 75, 90}));
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_SPACE_BETWEEN), (Positions{0, 45, 90}));
+
+    // nothing left to spread
+    row->impl->children.front()->setGrow(true);
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_END), (Positions{0, 75, 90}));
+    row->impl->children.front()->setGrow(false);
+
+    // only the first one fits, the others don't take any space
+    row->rebuild()->justify(HT_LAYOUT_JUSTIFY_END)->commence();
+    g_positioner->position(row, {0, 0, 20, 10});
+    EXPECT_EQ(row->impl->children.front()->impl->position.x, 10);
+
+    // a hidden child doesn't count
+    row->impl->children.at(1)->setVisible(false);
+    EXPECT_EQ(place(HT_LAYOUT_JUSTIFY_SPACE_BETWEEN).back(), 90);
 }
 
 TEST(Positioner, align) {
@@ -176,4 +285,39 @@ TEST(Positioner, rowLayoutOverflowShrinkDoesNotUnderflow) {
     EXPECT_LE(a->impl->position.w, 200);
     EXPECT_LE(b->impl->position.w, 200);
     EXPECT_LE(c->impl->position.w, 200);
+}
+
+// a child that didn't fit has to come back once there's room to squeeze it in, even if
+// that's less than it would like to have.
+TEST(Positioner, rowLayoutSqueezedChildRecovers) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row    = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(0)->commence();
+    const auto fixed  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {50, 50}})->commence();
+    const auto button = CButtonBuilder::begin()->label("Button")->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 50}})->commence();
+    row->addChild(fixed);
+    row->addChild(button);
+
+    g_positioner->position(row, {{}, {55, 50}});
+    EXPECT_TRUE(button->impl->failedPositioning);
+
+    g_positioner->position(row, {{}, {500, 50}});
+    EXPECT_FALSE(button->impl->failedPositioning);
+    EXPECT_EQ(button->impl->position.x, 50);
+    EXPECT_EQ(button->impl->position.w, 450);
+}
+
+// the fit check tolerates one pixel, so there can be less than nothing left to squeeze into.
+TEST(Positioner, rowLayoutSqueezeDoesNotUnderflow) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row    = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->gap(0)->commence();
+    const auto fixed  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {101, 50}})->commence();
+    const auto filler = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    row->addChild(fixed);
+    row->addChild(filler);
+
+    g_positioner->position(row, {{}, {100, 50}});
+    EXPECT_EQ(fixed->impl->position.w, 101);
+    EXPECT_EQ(filler->impl->position.w, 0);
 }

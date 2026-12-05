@@ -3,6 +3,7 @@
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
 #include "../types/ImageTypes.hpp"
+#include "../types/CornerRadii.hpp"
 
 #include <hyprgraphics/resource/AsyncResourceGatherer.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
@@ -14,6 +15,16 @@ namespace Hyprtoolkit {
     struct SImageData;
     class CImageElement;
     class ISystemIconDescription;
+    class IScreencopyFrame;
+
+    struct SImageLoadEvent {
+        bool success = false;
+
+        // of what was loaded, e.g. an svg at the size it was rendered at. Not set if it failed
+        Hyprutils::Math::Vector2D pixelSize;
+    };
+
+    using imageLoadedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CImageElement>, const SImageLoadEvent&)>;
 
     class CImageBuilder {
       public:
@@ -23,13 +34,18 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        path(std::string&&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        data(std::vector<uint8_t>&& data);
+        Hyprutils::Memory::CSharedPointer<CImageBuilder>        screencopy(const Hyprutils::Memory::CSharedPointer<IScreencopyFrame>&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        a(float);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        fitMode(eImageFitMode);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        sync(bool);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        rounding(int);
+        Hyprutils::Memory::CSharedPointer<CImageBuilder>        rounding(const SCornerRadii&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CImageElement>        commence();
+        // after the image was loaded or failed to load, from an idle. Again for every reload, e.g. a new source or an svg at a new size
+        Hyprutils::Memory::CSharedPointer<CImageBuilder> onLoaded(imageLoadedFn&&);
+
+        Hyprutils::Memory::CSharedPointer<CImageElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CImageBuilder> m_self;

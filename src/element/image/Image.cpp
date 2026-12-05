@@ -6,8 +6,10 @@
 #include "../../core/BackendContext.hpp"
 #include "../../window/ToolkitWindow.hpp"
 #include "../../system/Icons.hpp"
+#include "../../resource/AsyncCallback.hpp"
 #include "../../resource/assetCache/AssetCache.hpp"
 #include "../../renderer/RendererTexture.hpp"
+#include "../../screencopy/WaylandScreencopyFrame.hpp"
 
 #include "../Element.hpp"
 
@@ -60,34 +62,28 @@ void CImageElement::paint() {
 
 void CImageElement::renderTex() {
     const uint64_t GENERATION = ++m_impl->requestGeneration;
-    m_impl->listeners.cacheEntryDone.reset();
-    m_impl->failed = false;
+    m_impl->failed            = false;
     if (m_impl->cacheEntry && m_impl->cacheEntry->tex())
         m_impl->oldCacheEntry = m_impl->cacheEntry;
     m_impl->cacheEntry.reset();
 
+    if (m_impl->data.screencopy) {
+        m_impl->loadScreencopy();
+        return;
+    }
+
     m_impl->lastRequestedSize = m_impl->preferredSvgSize();
     const auto CACHE_STR      = m_impl->getCacheString();
 
-    const auto ASSET = Asset::assetCache()->get(CACHE_STR);
+    // embedded data has no identity, its buffer can be reused for another image
+    const bool CACHEABLE = m_impl->data.data.empty();
+
+    const auto ASSET = CACHEABLE ? Asset::assetCache()->get(CACHE_STR) : nullptr;
     if (ASSET) {
         g_logger->log(HT_LOG_DEBUG, "CImageElement: path {} was already cached, reusing entry", m_impl->data.path);
         m_impl->failed     = false;
         m_impl->cacheEntry = ASSET;
-        if (ASSET->status() == Asset::CACHE_ENTRY_DONE)
-            m_impl->postImageScheduleRecalc();
-        else {
-            m_impl->waitingForTex            = true;
-            m_impl->listeners.cacheEntryDone = ASSET->m_events.done.listen([this, self = impl->self, generation = GENERATION, entry = WP<Asset::CAssetCacheEntry>{ASSET}] {
-                if (!self || generation != m_impl->requestGeneration)
-                    return;
-
-                const auto ENTRY = entry.lock();
-                m_impl->failed   = !ENTRY || ENTRY->status() == Asset::CACHE_ENTRY_FAILED;
-                m_impl->postImageScheduleRecalc();
-                m_impl->listeners.cacheEntryDone.reset();
-            });
-        }
+        m_impl->postImageScheduleRecalc();
         return;
     }
 
@@ -98,9 +94,14 @@ void CImageElement::renderTex() {
     m_impl->cacheEntry  = REQUEST->cacheEntry;
 
     if (!m_impl->data.data.empty()) {
-        const auto SIZE   = m_impl->preferredSvgSize();
-        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.data, SIZE);
-        m_impl->lastData  = m_impl->data.data.data();
+        // the resource only keeps a span, and the worker may outlive us or our data
+        const auto DATA = makeAtomicShared<std::vector<uint8_t>>(m_impl->data.data);
+        const auto SIZE = m_impl->preferredSvgSize();
+
+        REQUEST->resource = makeAtomicShared<CImageResource>(*DATA, SIZE);
+        REQUEST->resource->m_events.finished.listenStatic([DATA] { ; });
+
+        m_impl->lastData = m_impl->data.data.data();
     } else if (!m_impl->data.icon) {
         REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path, m_impl->preferredSvgSize());
         REQUEST->path     = m_impl->data.path;
@@ -115,7 +116,9 @@ void CImageElement::renderTex() {
             return;
     }
 
-    Asset::assetCache()->cache(REQUEST->cacheEntry);
+    if (CACHEABLE)
+        Asset::assetCache()->cache(REQUEST->cacheEntry);
+
     m_impl->requests.emplace_back(REQUEST);
 
     m_impl->waitingForTex = true;
@@ -124,20 +127,13 @@ void CImageElement::renderTex() {
 
     if (!m_impl->data.sync) {
         // attach listener before enqueueing to avoid missing the finished event
-        REQUEST->resource->m_events.finished.listenStatic(
-            [this, self = impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}, request = WP<SImageLoadRequest>{REQUEST}] {
-                if (!self || !lifetime || !request)
-                    return;
+        onResourceFinished(resourceGeneric, [this, self = impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}, request = WP<SImageLoadRequest>{REQUEST}] {
+            if (!self || !lifetime)
+                return;
 
-                g_backend->addIdle([this, self = self, lifetime, request] {
-                    if (!self || !lifetime)
-                        return;
-
-                    const auto REQUEST = request.lock();
-                    if (REQUEST)
-                        m_impl->postImageLoad(REQUEST);
-                });
-            });
+            if (const auto REQUEST = request.lock())
+                m_impl->postImageLoad(REQUEST);
+        });
 
         g_asyncResourceGatherer->enqueue(resourceGeneric);
     } else {
@@ -184,6 +180,20 @@ void SImageImpl::postImageLoad(const SP<SImageLoadRequest>& request) {
         postImageScheduleRecalc();
 }
 
+void SImageImpl::loadScreencopy() {
+    const auto FRAME = dynamicPointerCast<CWaylandScreencopyFrame>(data.screencopy);
+    const auto TEX   = FRAME ? FRAME->texture(data.fitMode) : nullptr;
+
+    if (TEX)
+        cacheEntry = makeShared<Asset::CAssetCacheEntry>("screencopy", TEX);
+    else
+        g_logger->log(HT_LOG_ERROR, "Image: failed loading, couldn't import a screencopy frame");
+
+    failed = !TEX;
+    oldCacheEntry.reset();
+    postImageScheduleRecalc();
+}
+
 void SImageImpl::postImageScheduleRecalc() {
     waitingForTex = false;
     if (!failed) {
@@ -194,6 +204,17 @@ void SImageImpl::postImageScheduleRecalc() {
         if (self->impl->window)
             self->impl->window->scheduleReposition(self);
     }
+
+    if (!data.onLoaded)
+        return;
+
+    // this can be in a paint, and whoever is told might change or drop us
+    g_backend->addIdle([this, self = self, event = SImageLoadEvent{.success = !failed, .pixelSize = failed ? Vector2D{} : size}] {
+        if (!self)
+            return;
+
+        data.onLoaded(self.lock(), event);
+    });
 }
 
 std::string SImageImpl::getCacheString() {

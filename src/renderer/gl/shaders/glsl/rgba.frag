@@ -34,8 +34,7 @@ void main() {
 	    pixColor[2] = pixColor[2] * tint[2];
     }
 
-    if (radius > 0.0)
-    	pixColor = rounding(pixColor);
+    pixColor = rounding(pixColor);
 
     fragColor = pixColor * alpha;
 }

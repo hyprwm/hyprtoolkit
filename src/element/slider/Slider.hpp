@@ -14,6 +14,7 @@ namespace Hyprtoolkit {
         float                                                                         min = 0, max = 100, current = 50;
         bool                                                                          snapInt = true;
         std::function<void(Hyprutils::Memory::CSharedPointer<CSliderElement>, float)> onChanged;
+        std::function<void(Hyprutils::Memory::CSharedPointer<CSliderElement>, float)> onReleased;
         CDynamicSize                                                                  size{CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {}};
         bool                                                                          showLabel = false;
     };
@@ -24,6 +25,7 @@ namespace Hyprtoolkit {
         WP<CSliderElement>        self;
 
         void                      updateValue();
+        void                      endDrag();
 
         std::string               valueAsText();
         void                      setPercentage(float percentage);

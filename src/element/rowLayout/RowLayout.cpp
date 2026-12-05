@@ -43,7 +43,8 @@ void CRowLayoutElement::replaceData(const SRowLayoutData& data) {
 
 void CRowLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const Hyprutils::Math::Vector2D& maxSize) {
     IElement::reposition(sbox);
-    LinearLayout::reposition<true>(this, impl->position, impl->children, m_impl->data.gap, [this](SP<IElement> c) { return childSize(c); });
+    LinearLayout::reposition<true>(this, impl->position, impl->visibleChildren(), {.gap = m_impl->data.gap, .align = m_impl->data.align, .justify = m_impl->data.justify},
+                                   [this](SP<IElement> c) { return childSize(c); });
 }
 
 Hyprutils::Math::Vector2D CRowLayoutElement::childSize(Hyprutils::Memory::CSharedPointer<IElement> child) {
@@ -73,15 +74,17 @@ std::optional<Hyprutils::Math::Vector2D> CRowLayoutElement::preferredSize(const 
     if (calc.y != -1)
         parentForChild.y = calc.y;
 
-    Vector2D max;
-    for (const auto& child : impl->children) {
+    const auto CHILDREN = impl->visibleChildren();
+
+    Vector2D   max;
+    for (const auto& child : CHILDREN) {
         // We never want percent children to drive the preferred size of their parent.
         Vector2D childPref = child->preferredSize(parentForChild, false).value_or({ 0, 0 });
         max.x += childPref.x + m_impl->data.gap;
         max.y = std::max(max.y, childPref.y);
     }
 
-    if (!impl->children.empty())
+    if (!CHILDREN.empty())
         max.x -= m_impl->data.gap;
 
     max.x += impl->margin * 2;
@@ -100,7 +103,7 @@ std::optional<Hyprutils::Math::Vector2D> CRowLayoutElement::preferredSize(const 
 
 std::optional<Hyprutils::Math::Vector2D> CRowLayoutElement::minimumSize(const Hyprutils::Math::Vector2D& parent) {
     Vector2D min;
-    for (const auto& child : impl->children) {
+    for (const auto& child : impl->visibleChildren()) {
         min.y = std::max(min.y, childSize(child).y);
     }
 

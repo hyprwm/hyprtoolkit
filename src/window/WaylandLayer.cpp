@@ -119,8 +119,13 @@ void CWaylandLayer::open() {
     });
 
     m_layerState.layerSurface->setClosed([this](CCZwlrLayerSurfaceV1* r) {
-        close();
-        m_events.layerClosed.emit();
+        // close() destroys the layer surface, and with it this closure and its captures
+        const auto SELF = m_self.lock();
+        if (!SELF)
+            return;
+
+        SELF->close();
+        SELF->m_events.layerClosed.emit();
     });
 }
 

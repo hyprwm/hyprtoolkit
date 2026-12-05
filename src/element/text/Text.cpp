@@ -2,7 +2,9 @@
 
 #include <cmath>
 #include <glib-object.h>
+#include <hyprtoolkit/core/Markup.hpp>
 #include <hyprtoolkit/palette/Palette.hpp>
+#include <hyprtoolkit/system/DesktopMethods.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <pango/pango.h>
 
@@ -17,7 +19,7 @@
 
 #include "../Element.hpp"
 #include "../../helpers/UTF8.hpp"
-#include "../../system/DesktopMethods.hpp"
+#include "../../resource/AsyncCallback.hpp"
 #include "Macros.hpp"
 
 using namespace Hyprtoolkit;
@@ -75,7 +77,7 @@ void CTextElement::setText(std::string text) {
 }
 
 void CTextElement::replaceData(const STextData& data) {
-    const bool TEXT_DIFFERENT      = data.text != m_impl->data.text;
+    const bool TEXT_DIFFERENT      = data.text != m_impl->data.text || data.markup != m_impl->data.markup;
     const auto COLOR               = data.color();
     const bool COLOR_DIFFERENT     = COLOR != m_impl->color->goal();
     const bool ALIGN_DIFFERENT     = data.align != m_impl->data.align;
@@ -137,14 +139,19 @@ void CTextElement::paint() {
     if (!textureToUse) {
         if (!m_impl->waitingForTex && !m_impl->resource)
             m_impl->renderTex();
-        return;
+
+        // synchronous text is there already
+        textureToUse = m_impl->tex;
     }
+
+    if (!textureToUse)
+        return;
 
     m_impl->updateScale();
     if (m_impl->needsTexRefresh) {
         if (!m_impl->resource)
             m_impl->renderTex();
-        textureToUse = m_impl->oldTex;
+        textureToUse = m_impl->tex ? m_impl->tex : m_impl->oldTex;
     }
 
     if (!textureToUse)
@@ -169,7 +176,6 @@ void CTextElement::paint() {
         .box               = renderBox,
         .texture           = textureToUse,
         .a                 = sc<float>(m_impl->data.a * (m_impl->renderColorAtPaint ? COLOR.a : 1.F)),
-        .rounding          = 0,
         .tint              = m_impl->renderColorAtPaint ? std::optional<CHyprColor>{COLOR.stripA()} : std::nullopt,
         .tintGrayscaleOnly = m_impl->renderColorAtPaint,
     });
@@ -234,10 +240,12 @@ std::optional<Vector2D> CTextElement::preferredSize(const Hyprutils::Math::Vecto
     else
         pango_layout_set_height(LAYOUT, -1);
 
+    // not in pixels, that includes where the text is aligned to when rounding
     PangoRectangle ink, logical;
-    pango_layout_get_pixel_extents(LAYOUT, &ink, &logical);
+    pango_layout_get_extents(LAYOUT, &ink, &logical);
 
-    auto result = Vector2D{std::ceil(logical.width / m_impl->lastScale), std::ceil(logical.height / m_impl->lastScale)} + Vector2D(impl->margin * 2, impl->margin * 2);
+    const auto PIXELS = Vector2D{PANGO_PIXELS_CEIL(logical.width), PANGO_PIXELS_CEIL(logical.height)};
+    auto       result = Vector2D{std::ceil(PIXELS.x / m_impl->lastScale), std::ceil(PIXELS.y / m_impl->lastScale)} + Vector2D(impl->margin * 2, impl->margin * 2);
     if (s.x == -1)
         s.x = result.x;
     if (s.y == -1)
@@ -403,7 +411,9 @@ std::optional<size_t> STextImpl::vecToOffset(const Vector2D& vec) {
     if (index == -1)
         return std::nullopt;
 
-    return index + trailing;
+    // trailing is in characters, but offsets are in bytes
+    const char* TEXT = pango_layout_get_text(LAYOUT);
+    return g_utf8_offset_to_pointer(TEXT + index, trailing) - TEXT;
 }
 
 float STextImpl::getCursorPos(size_t offset) {
@@ -481,18 +491,11 @@ void STextImpl::renderTex() {
         g_asyncResourceGatherer->await(resourceGeneric);
         postTexLoad();
     } else {
-        resource->m_events.finished.listenStatic([this, self = self->impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
+        onResourceFinished(resourceGeneric, [this, self = self->impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
             if (self.expired() || !lifetime)
                 return;
-            if (!g_backend)
-                return;
 
-            g_backend->addIdle([this, self = self, lifetime] {
-                if (self.expired() || !lifetime)
-                    return;
-
-                postTexLoad();
-            });
+            postTexLoad();
         });
 
         g_asyncResourceGatherer->enqueue(resourceGeneric);
@@ -537,6 +540,12 @@ static std::string formatColor(uint32_t col) {
 void STextImpl::parseText() {
     parsedLinks.clear();
     hoveredTextLink = nullptr;
+
+    if (!data.markup) {
+        parsedText = Markup::escape(data.text);
+        setPangoText();
+        return;
+    }
 
     size_t      lastTagClose = 0;
     const auto& ORIGINAL     = data.text;

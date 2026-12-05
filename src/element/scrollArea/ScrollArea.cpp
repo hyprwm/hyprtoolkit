@@ -1,6 +1,7 @@
 #include "ScrollArea.hpp"
 #include <cmath>
 #include <algorithm>
+#include <utility>
 
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
@@ -21,6 +22,9 @@ constexpr float SCROLLBAR_MIN = 24.F; // shortest the thumb is allowed to get
 constexpr float THUMB_IDLE_A  = 0.4F;
 constexpr float THUMB_HOT_A   = 0.7F;
 constexpr float TRACK_A       = 0.18F;
+
+// a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
+constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
 
 // thumb gets brighter while hovered or dragged
 static void refreshThumbColor(SScrollbar& bar) {
@@ -66,31 +70,37 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
     m_impl->data       = data;
     impl->clipChildren = true;
 
-    m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::eAxisAxis axis, float delta) {
+    m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
         if (m_impl->data.blockUserScroll)
             return;
 
-        const bool SCROLLING_X = axis == Input::AXIS_AXIS_HORIZONTAL;
+        const bool SCROLLING_X = e.axis == Input::AXIS_AXIS_HORIZONTAL;
 
         if (SCROLLING_X && !m_impl->data.scrollX)
             return;
         if (!SCROLLING_X && !m_impl->data.scrollY)
             return;
 
+        const bool  WHEEL = e.source == Input::AXIS_SOURCE_WHEEL || e.source == Input::AXIS_SOURCE_WHEEL_TILT;
+        const float DELTA = e.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F);
+
         if (SCROLLING_X)
-            m_impl->data.currentScroll.x += delta;
+            m_impl->data.currentScroll.x += DELTA;
         else
-            m_impl->data.currentScroll.y += delta;
+            m_impl->data.currentScroll.y += DELTA;
 
         m_impl->clampMaxScroll();
 
         if (impl->window)
             impl->window->scheduleReposition(impl->self);
+
+        m_impl->notifyScroll();
     });
 }
 
 void CScrollAreaElement::init() {
-    m_impl->inner = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
+    // auto, so that content changes reposition us as well: the max scroll and the scrollbars depend on it
+    m_impl->inner = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1.F, 1.F}})->commence();
     // the scroll offset rides on the inner layer's own position (an absolute offset), not a
     // one-shot pass over its children. so any reposition of inner, including a bare one the
     // window does when a content child schedules a reflow, keeps the content scrolled instead
@@ -249,6 +259,10 @@ void CScrollAreaElement::addChild(SP<IElement> child) {
     m_impl->inner->addChild(child);
 }
 
+void CScrollAreaElement::insertChild(SP<IElement> child, size_t index) {
+    m_impl->inner->insertChild(child, index);
+}
+
 void CScrollAreaElement::removeChild(SP<IElement> child) {
     m_impl->inner->removeChild(child);
 }
@@ -289,23 +303,27 @@ void CScrollAreaElement::reposition(const Hyprutils::Math::CBox& sbox, const Vec
     IElement::reposition(sbox);
 
     m_impl->clampMaxScroll();
+    m_impl->layoutContent();
+    m_impl->applyReveal();
 
-    // move the whole content layer by the scroll offset, then lay it (and the scrollbar
-    // strips) out. the strips carry no offset of their own, so they stay pinned to the edge.
-    m_impl->inner->setAbsolutePosition(-m_impl->data.currentScroll.round());
-    g_positioner->positionChildren(impl->self.lock(), {.growX = m_impl->data.scrollX, .growY = m_impl->data.scrollY});
+    if (m_impl->data.showScrollbar) {
+        // a bar that just appeared or went away changes the gutter, so the content makes room for it
+        const auto VIEWPORT = m_impl->viewport();
+        layoutScrollbars();
 
-    // content is laid out at its natural size now, so this reads the real overflow.
-    m_impl->recalcMaxScroll();
-    const auto SCROLL_BEFORE_CLAMP = m_impl->data.currentScroll;
-    m_impl->clampMaxScroll();
-    if (m_impl->data.currentScroll != SCROLL_BEFORE_CLAMP) {
-        m_impl->inner->setAbsolutePosition(-m_impl->data.currentScroll.round());
-        g_positioner->positionChildren(impl->self.lock());
+        if (m_impl->viewport() != VIEWPORT) {
+            m_impl->layoutContent();
+            layoutScrollbars();
+        }
     }
 
-    if (m_impl->data.showScrollbar)
-        layoutScrollbars();
+    // not from inside of the layout, the callback can change what's being laid out
+    if (m_impl->data.onScrolled && m_impl->data.currentScroll != m_impl->notifiedScroll && g_backend) {
+        g_backend->addIdle([self = m_impl->self] {
+            if (self)
+                self->m_impl->notifyScroll();
+        });
+    }
 }
 
 Vector2D CScrollAreaElement::size() {
@@ -316,9 +334,32 @@ Vector2D CScrollAreaElement::getCurrentScroll() {
     return m_impl->data.currentScroll;
 }
 
+Vector2D CScrollAreaElement::getMaxScroll() {
+    const auto MAX = m_impl->maxScroll();
+    return {m_impl->data.scrollX ? MAX.x : 0.0, m_impl->data.scrollY ? MAX.y : 0.0};
+}
+
 void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
     m_impl->data.currentScroll = x;
     m_impl->clampMaxScroll();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
+
+    m_impl->notifyScroll();
+}
+
+void CScrollAreaElement::ensureVisible(SP<IElement> element) {
+    m_impl->revealElement = element;
+    m_impl->revealBox.reset();
+
+    if (impl->window)
+        impl->window->scheduleReposition(impl->self);
+}
+
+void CScrollAreaElement::ensureVisible(const CBox& box) {
+    m_impl->revealElement.reset();
+    m_impl->revealBox = box;
 
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
@@ -348,24 +389,104 @@ bool CScrollAreaElement::positioningDependsOnChild() {
     return false;
 }
 
+Vector2D SScrollAreaImpl::viewport() {
+    return self->impl->position.size() - Vector2D{vbar.shown ? SCROLLBAR_W : 0.F, hbar.shown ? SCROLLBAR_W : 0.F};
+}
+
+void SScrollAreaImpl::layoutContent() {
+    const auto SIZE = viewport();
+
+    // the offset rides on the inner layer's own position, scrollbars carry none and stay pinned to the edge
+    const auto layout = [this, &SIZE] {
+        // not setAbsolutePosition, that would schedule another reposition every time we're laid out
+        inner->impl->absoluteOffset = -data.currentScroll.round();
+        g_positioner->position(inner, {self->impl->position.pos() + inner->impl->absoluteOffset, {data.scrollX ? 99999999 : SIZE.x, data.scrollY ? 99999999 : SIZE.y}});
+    };
+
+    layout();
+
+    // content is laid out at its natural size now, so this reads the real overflow.
+    recalcMaxScroll();
+    const auto SCROLL_BEFORE_CLAMP = data.currentScroll;
+    clampMaxScroll();
+    if (data.currentScroll != SCROLL_BEFORE_CLAMP)
+        layout();
+}
+
+// the scroll closest to the current one that shows it all, or its beginning if it's too big for that
+static double scrollToShow(double scroll, double viewport, double begin, double size) {
+    if (begin < scroll || size > viewport)
+        return begin;
+
+    return std::max(scroll, begin + size - viewport);
+}
+
+void SScrollAreaImpl::applyReveal() {
+    auto       box     = std::exchange(revealBox, std::nullopt);
+    const auto ELEMENT = std::exchange(revealElement, {}).lock();
+
+    if (ELEMENT) {
+        const SP<IElement> INNER  = inner;
+        auto               parent = ELEMENT->impl->parent;
+        while (parent && parent != INNER) {
+            parent = parent->impl->parent;
+        }
+
+        if (parent)
+            box = ELEMENT->impl->position.copy().translate(-inner->impl->position.pos());
+    }
+
+    if (!box)
+        return;
+
+    const auto VIEWPORT = viewport();
+    const auto BEFORE   = data.currentScroll;
+
+    data.currentScroll = {
+        scrollToShow(BEFORE.x, VIEWPORT.x, box->x, box->w),
+        scrollToShow(BEFORE.y, VIEWPORT.y, box->y, box->h),
+    };
+    clampMaxScroll();
+
+    if (data.currentScroll != BEFORE)
+        layoutContent();
+}
+
+void SScrollAreaImpl::notifyScroll() {
+    if (data.currentScroll == notifiedScroll)
+        return;
+
+    notifiedScroll = data.currentScroll;
+
+    if (!data.onScrolled)
+        return;
+
+    // copies, the callback can rebuild us or scroll further
+    const auto ONSCROLLED = data.onScrolled;
+    const auto SCROLL     = data.currentScroll;
+    ONSCROLLED(self.lock(), SCROLL);
+}
+
 Vector2D SScrollAreaImpl::maxScroll() {
     return cachedMaxScroll;
 }
 
 void SScrollAreaImpl::recalcMaxScroll() {
-    if (inner->impl->children.empty() || !inner->impl->children.at(0)->impl->positionerData) {
+    const auto CHILDREN = inner->impl->visibleChildren();
+    if (CHILDREN.empty() || !CHILDREN.front()->impl->positionerData) {
         cachedMaxScroll = {0, 0};
         return;
     }
 
-    cachedMaxScroll = (inner->impl->children.at(0)
-                           ->preferredSize({
-                               data.scrollX ? 99999999999 : self->impl->position.w,
-                               data.scrollY ? 99999999999 : self->impl->position.h,
-                           })
-                           .value_or(Vector2D{99999999, 99999999}) -
-                       self->impl->position.size())
-                          .clamp({0, 0});
+    const auto VIEWPORT = viewport();
+    cachedMaxScroll     = (CHILDREN.front()
+                               ->preferredSize({
+                                   data.scrollX ? 99999999999 : VIEWPORT.x,
+                                   data.scrollY ? 99999999999 : VIEWPORT.y,
+                               })
+                               .value_or(Vector2D{99999999, 99999999}) -
+                           VIEWPORT)
+                              .clamp({0, 0});
 }
 
 void SScrollAreaImpl::clampMaxScroll() {

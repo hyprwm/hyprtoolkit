@@ -30,6 +30,11 @@ SP<CTextBuilder> CTextBuilder::text(std::string&& x) {
     return m_self.lock();
 }
 
+SP<CTextBuilder> CTextBuilder::markup(bool x) {
+    m_data->markup = x;
+    return m_self.lock();
+}
+
 SP<CTextBuilder> CTextBuilder::align(eFontAlignment x) {
     m_data->align = x;
     return m_self.lock();

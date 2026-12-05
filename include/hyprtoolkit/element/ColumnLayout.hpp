@@ -2,6 +2,7 @@
 
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
+#include "../types/LayoutTypes.hpp"
 
 namespace Hyprtoolkit {
 
@@ -15,9 +16,13 @@ namespace Hyprtoolkit {
 
         static Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder>        gap(size_t gap);
-        Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder>        size(CDynamicSize&&);
+        // HT_LAYOUT_ALIGN_CENTER by default
+        Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder> align(eLayoutAlign);
+        // HT_LAYOUT_JUSTIFY_START by default
+        Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder> justify(eLayoutJustify);
+        Hyprutils::Memory::CSharedPointer<CColumnLayoutBuilder> size(CDynamicSize&&);
 
-        Hyprutils::Memory::CSharedPointer<CColumnLayoutElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CColumnLayoutElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CColumnLayoutBuilder> m_self;

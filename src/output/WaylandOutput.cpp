@@ -2,6 +2,8 @@
 #include "../core/InternalBackend.hpp"
 #include "../helpers/Memory.hpp"
 
+#include <cmath>
+
 using namespace Hyprtoolkit;
 
 static Hyprutils::Math::eTransform wlTransformToHyprutils(wl_output_transform t) {
@@ -39,13 +41,13 @@ CWaylandOutput::CWaylandOutput(wl_proxy* wlResource, uint32_t id) : m_id(id), m_
     });
 
     m_wlOutput->setMode([this](CCWlOutput* r, uint32_t flags, int32_t width, int32_t height, int32_t refresh) {
-        // handle portrait mode and flipped cases
-        if (m_configuration.transform % 2 == 1)
-            m_configuration.size = {height, width};
-        else
-            m_configuration.size = {width, height};
+        m_configuration.size = {width, height};
 
-        g_logger->log(HT_LOG_DEBUG, "wayland output {}: dimensions {}", m_id, m_configuration.size);
+        // in mHz, 0 when it makes no sense for the output
+        if (refresh > 0)
+            m_configuration.fps = std::round(refresh / 1000.0);
+
+        g_logger->log(HT_LOG_DEBUG, "wayland output {}: dimensions {} @ {}", m_id, m_configuration.size, m_configuration.fps);
     });
 
     m_wlOutput->setGeometry(
@@ -70,4 +72,30 @@ std::string CWaylandOutput::desc() {
 
 uint32_t CWaylandOutput::fps() {
     return m_configuration.fps;
+}
+
+Hyprutils::Math::Vector2D CWaylandOutput::pixelSize() {
+    // handle portrait mode and flipped cases
+    if (m_configuration.transform % 2 == 1)
+        return {m_configuration.size.y, m_configuration.size.x};
+
+    return m_configuration.size;
+}
+
+Hyprutils::Math::CBox CWaylandOutput::logicalBox() {
+    return m_configuration.logicalBox;
+}
+
+void CWaylandOutput::initXdgOutput(SP<CCZxdgOutputManagerV1> manager) {
+    m_xdgOutput = makeShared<CCZxdgOutputV1>(manager->sendGetXdgOutput(m_wlOutput->resource()));
+
+    m_xdgOutput->setLogicalPosition([this](CCZxdgOutputV1* r, int32_t x, int32_t y) {
+        m_configuration.logicalBox.x = x;
+        m_configuration.logicalBox.y = y;
+    });
+
+    m_xdgOutput->setLogicalSize([this](CCZxdgOutputV1* r, int32_t width, int32_t height) {
+        m_configuration.logicalBox.w = width;
+        m_configuration.logicalBox.h = height;
+    });
 }

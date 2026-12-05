@@ -5,6 +5,7 @@
 #include "../../core/InternalBackend.hpp"
 #include "../../core/BackendContext.hpp"
 #include "../../element/Element.hpp"
+#include "../../helpers/Transform.hpp"
 #include "../sync/SyncTimeline.hpp"
 #include "./shaders/Shaders.hpp"
 #include "GLTexture.hpp"
@@ -388,7 +389,7 @@ void COpenGLRenderer::initGLResources() {
     m_rectShader.posAttrib     = glGetAttribLocation(prog, "pos");
     m_rectShader.topLeft       = glGetUniformLocation(prog, "topLeft");
     m_rectShader.fullSize      = glGetUniformLocation(prog, "fullSize");
-    m_rectShader.radius        = glGetUniformLocation(prog, "radius");
+    m_rectShader.radii         = glGetUniformLocation(prog, "radii");
     m_rectShader.roundingPower = glGetUniformLocation(prog, "roundingPower");
 
     prog                          = createProgram(VERTSRC, TEXFRAGSRCRGBA);
@@ -405,7 +406,7 @@ void COpenGLRenderer::initGLResources() {
     m_texShader.discardAlphaValue = glGetUniformLocation(prog, "discardAlphaValue");
     m_texShader.topLeft           = glGetUniformLocation(prog, "topLeft");
     m_texShader.fullSize          = glGetUniformLocation(prog, "fullSize");
-    m_texShader.radius            = glGetUniformLocation(prog, "radius");
+    m_texShader.radii             = glGetUniformLocation(prog, "radii");
     m_texShader.applyTint         = glGetUniformLocation(prog, "applyTint");
     m_texShader.tint              = glGetUniformLocation(prog, "tint");
     m_texShader.useAlphaMatte     = glGetUniformLocation(prog, "useAlphaMatte");
@@ -422,8 +423,7 @@ void COpenGLRenderer::initGLResources() {
     m_borderShader.fullSize              = glGetUniformLocation(prog, "fullSize");
     m_borderShader.fullSizeUntransformed = glGetUniformLocation(prog, "fullSizeUntransformed");
     m_borderShader.axisAligned           = glGetUniformLocation(prog, "axisAligned");
-    m_borderShader.radius                = glGetUniformLocation(prog, "radius");
-    m_borderShader.radiusOuter           = glGetUniformLocation(prog, "radiusOuter");
+    m_borderShader.radii                 = glGetUniformLocation(prog, "radii");
     m_borderShader.gradient              = glGetUniformLocation(prog, "gradient");
     m_borderShader.gradientLength        = glGetUniformLocation(prog, "gradientLength");
     m_borderShader.angle                 = glGetUniformLocation(prog, "angle");
@@ -751,6 +751,7 @@ void COpenGLRenderer::uploadVertices(const float* data, size_t size) {
 }
 
 void COpenGLRenderer::registerTexture(const SP<CGLTexture>& texture) {
+    std::erase_if(m_textures, [](const auto& t) { return !t; });
     m_textures.emplace_back(texture);
 }
 
@@ -874,7 +875,7 @@ void COpenGLRenderer::renderBreadthfirst(SP<IElement> e) {
     CHyprColor        DEBUG_COLOR  = {Hyprgraphics::CColor::SHSL{.h = 0.0F, .s = 0.7F, .l = 0.5F}, 0.8F};
 
     e->impl->breadthfirst([this, &DEBUG_COLOR](SP<IElement> el) {
-        if (el->impl->failedPositioning)
+        if (el->impl->failedPositioning || !el->impl->shown())
             return;
 
         if (std::ranges::find(m_alreadyRendered, el) != m_alreadyRendered.end())
@@ -978,6 +979,22 @@ CRegion COpenGLRenderer::damageWithClip() {
     return dmg;
 }
 
+static void uploadCornerRadii(GLint location, const SCornerRadii& radii, const Vector2D& size, float scale) {
+    std::array<float, 4> values = {radii.topLeft * scale, radii.topRight * scale, radii.bottomRight * scale, radii.bottomLeft * scale};
+
+    // the shaders pick a corner by quadrant, so different radii past the middle of the box would leave a seam.
+    // Equal radii don't have one, and can't be limited: e.g. a thin slider fill has to follow the curve of its wider background.
+    if (radii != SCornerRadii{radii.topLeft, radii.topLeft, radii.topLeft, radii.topLeft}) {
+        const auto LIMIT = sc<float>(std::min(size.x, size.y) / 2.0);
+
+        for (auto& v : values) {
+            v = std::min(v, LIMIT);
+        }
+    }
+
+    glUniform4fv(location, 1, values.data());
+}
+
 void COpenGLRenderer::renderRectangle(const SRectangleRenderData& data) {
     const auto PRESENTED     = presentationBox(data.box);
     const auto ROUNDEDBOX    = logicalToGL(PRESENTED);
@@ -1005,7 +1022,7 @@ void COpenGLRenderer::renderRectangle(const SRectangleRenderData& data) {
     // Rounded corners
     glUniform2f(m_rectShader.topLeft, sc<float>(TOPLEFT.x), sc<float>(TOPLEFT.y));
     glUniform2f(m_rectShader.fullSize, sc<float>(FULLSIZE.x), sc<float>(FULLSIZE.y));
-    glUniform1f(m_rectShader.radius, data.rounding * m_scale);
+    uploadCornerRadii(m_rectShader.radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(m_rectShader.roundingPower, 2);
 
     uploadVertices(fullVerts, sizeof(fullVerts));
@@ -1027,6 +1044,138 @@ SP<IRendererTexture> COpenGLRenderer::uploadTexture(const STextureData& data) {
     TEX->m_fitMode = data.fitMode;
     TEX->attachAsync(TEX, data.resource);
     return TEX;
+}
+
+SP<IRendererTexture> COpenGLRenderer::createTexture(CCairoSurface& surface) {
+    const auto SIZE = surface.size();
+    if (surface.status() != CAIRO_STATUS_SUCCESS || SIZE.x > getMaxTextureSize() || SIZE.y > getMaxTextureSize())
+        return nullptr;
+
+    makeEGLCurrent();
+
+    const auto TEX = makeShared<CGLTexture>();
+    registerTexture(TEX);
+    TEX->m_size = SIZE;
+
+    TEX->allocate();
+    TEX->bind();
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+    // cairo is BGRA
+    glTexParameteri(TEX->m_target, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_SWIZZLE_B, GL_RED);
+    glTexImage2D(TEX->m_target, 0, GL_RGBA, SIZE.x, SIZE.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindTexture(TEX->m_target, 0);
+
+    updateTexture(TEX, surface, CBox{{}, SIZE});
+
+    return TEX;
+}
+
+void COpenGLRenderer::updateTexture(const SP<IRendererTexture>& texture, CCairoSurface& surface, const CRegion& region) {
+    RASSERT(texture->type() == IRendererTexture::TEXTURE_GL, "OpenGL renderer: passed a non-gl texture");
+
+    constexpr int BYTES_PER_PIXEL = 4;
+
+    makeEGLCurrent();
+
+    const auto TEX = reinterpretPointerCast<CGLTexture>(texture);
+    TEX->bind();
+
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, surface.stride() / BYTES_PER_PIXEL);
+
+    region.copy().intersect(CBox{{}, TEX->m_size}).forEachRect([&](const auto& rect) {
+        const auto DATA = surface.data() + (rect.y1 * surface.stride()) + (rect.x1 * BYTES_PER_PIXEL);
+        glTexSubImage2D(TEX->m_target, 0, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, GL_RGBA, GL_UNSIGNED_BYTE, DATA);
+    });
+
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glBindTexture(TEX->m_target, 0);
+}
+
+SP<IRendererTexture> COpenGLRenderer::importTexture(const SImportData& data) {
+    // the embedder's context, we don't know what it can do
+    if (m_borrowedContext)
+        return nullptr;
+
+    makeEGLCurrent();
+
+    const auto IMAGE = createEGLImage(data.attrs);
+    if (IMAGE == EGL_NO_IMAGE_KHR)
+        return nullptr;
+
+    const auto TEX = makeShared<CGLTexture>();
+    registerTexture(TEX);
+    TEX->m_fitMode   = data.fitMode;
+    TEX->m_transform = data.transform;
+    TEX->m_size      = Transform::transformedSize(data.attrs.size, data.transform);
+
+    TEX->allocate();
+    TEX->bind();
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(TEX->m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    m_proc.glEGLImageTargetTexture2DOES(TEX->m_target, IMAGE);
+    glBindTexture(TEX->m_target, 0);
+
+    // the texture keeps the storage alive
+    m_proc.eglDestroyImageKHR(m_eglDisplay, IMAGE);
+
+    return TEX;
+}
+
+std::vector<uint8_t> COpenGLRenderer::readTexture(const SP<IRendererTexture>& texture, const CBox& box) {
+    RASSERT(texture->type() == IRendererTexture::TEXTURE_GL, "OpenGL renderer: passed a non-gl texture");
+
+    makeEGLCurrent();
+
+    const auto           TEX = reinterpretPointerCast<CGLTexture>(texture);
+    std::vector<uint8_t> result;
+
+    GLuint               fb = 0;
+    glGenFramebuffers(1, &fb);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, TEX->m_target, TEX->m_texID, 0);
+
+    if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+        result.resize(sc<size_t>(box.w) * sc<size_t>(box.h) * 4);
+        glReadPixels(box.x, box.y, box.w, box.h, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
+    } else
+        g_logger->log(HT_LOG_ERROR, "gl: can't read from a texture, incomplete framebuffer");
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &fb);
+
+    return result;
+}
+
+std::vector<uint64_t> COpenGLRenderer::importableModifiers(uint32_t drmFormat) {
+    if (m_borrowedContext || !m_exts.EXT_image_dma_buf_import_modifiers)
+        return {};
+
+    EGLint count = 0;
+    if (!m_proc.eglQueryDmaBufModifiersEXT(m_eglDisplay, drmFormat, 0, nullptr, nullptr, &count) || count <= 0)
+        return {};
+
+    std::vector<EGLuint64KHR> modifiers(count);
+    std::vector<EGLBoolean>   externalOnly(count);
+    if (!m_proc.eglQueryDmaBufModifiersEXT(m_eglDisplay, drmFormat, count, modifiers.data(), externalOnly.data(), &count))
+        return {};
+
+    std::vector<uint64_t> result;
+    for (EGLint i = 0; i < count; ++i) {
+        // these can't be a GL_TEXTURE_2D
+        if (externalOnly[i])
+            continue;
+
+        result.emplace_back(modifiers[i]);
+    }
+
+    return result;
 }
 
 static CBox containImage(const CBox& requested, const Vector2D& imageSize) {
@@ -1154,7 +1303,7 @@ void COpenGLRenderer::renderTexture(const STextureRenderData& data) {
     // Rounded corners
     glUniform2f(shader->topLeft, TOPLEFT.x, TOPLEFT.y);
     glUniform2f(shader->fullSize, FULLSIZE.x, FULLSIZE.y);
-    glUniform1f(shader->radius, data.rounding * m_scale);
+    uploadCornerRadii(shader->radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(shader->roundingPower, 2);
 
     glUniform1i(shader->discardOpaque, 0);
@@ -1170,11 +1319,16 @@ void COpenGLRenderer::renderTexture(const STextureRenderData& data) {
     };
     if (data.texture->fitMode() == IMAGE_FIT_MODE_COVER)
         texVerts = coverImage(data.box, tex->m_size);
-    else if (data.texture->fitMode() == IMAGE_FIT_MODE_TILE) {
+    else if (data.texture->fitMode() == IMAGE_FIT_MODE_TILE)
         texVerts = tileImage(data.box, tex->m_size);
-        glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    }
+
+    // repeating would blend the edges with the opposite ones when scaled
+    const GLint WRAP = data.texture->fitMode() == IMAGE_FIT_MODE_TILE ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_S, WRAP);
+    glTexParameteri(tex->m_target, GL_TEXTURE_WRAP_T, WRAP);
+
+    if (tex->m_transform != HYPRUTILS_TRANSFORM_NORMAL)
+        texVerts = Transform::texcoordsToBuffer(texVerts, tex->m_transform);
 
     std::array<float, 16> vertices;
     std::ranges::copy(fullVerts, vertices.begin());
@@ -1237,8 +1391,7 @@ void COpenGLRenderer::renderBorder(const SBorderRenderData& data) {
     glUniform2f(m_borderShader.fullSize, sc<float>(FULLSIZE.x), sc<float>(FULLSIZE.y));
     glUniform2f(m_borderShader.fullSizeUntransformed, sc<float>(UNTRANSFORMED.width), sc<float>(UNTRANSFORMED.height));
     glUniform1i(m_borderShader.axisAligned, PRESENTED.rot == 0.0);
-    glUniform1f(m_borderShader.radius, data.rounding * m_scale);
-    glUniform1f(m_borderShader.radiusOuter, data.rounding * m_scale);
+    uploadCornerRadii(m_borderShader.radii, data.rounding, FULLSIZE, m_scale);
     glUniform1f(m_borderShader.roundingPower, 2);
     glUniform1f(m_borderShader.thick, data.thick * m_scale);
 
@@ -1295,7 +1448,7 @@ void COpenGLRenderer::renderPolygon(const SPolygonRenderData& data) {
     const auto COL = data.color;
     glUniform4f(m_rectShader.color, COL.r * COL.a, COL.g * COL.a, COL.b * COL.a, COL.a);
 
-    glUniform1f(m_rectShader.radius, 0);
+    glUniform4f(m_rectShader.radii, 0, 0, 0, 0);
 
     std::vector<float> verts;
     verts.resize(data.poly.m_points.size() * 2);

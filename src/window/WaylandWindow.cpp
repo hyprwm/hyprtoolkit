@@ -123,6 +123,18 @@ void CWaylandWindow::open() {
 
     m_waylandState.xdgToplevel->setClose([this](CCXdgToplevel* r) { deferCloseRequest(); });
 
+    if (g_waylandPlatform->m_waylandState.xdgDecorationMgr) {
+        m_waylandState.xdgDecoration =
+            makeShared<CCZxdgToplevelDecorationV1>(g_waylandPlatform->m_waylandState.xdgDecorationMgr->sendGetToplevelDecoration(m_waylandState.xdgToplevel->resource()));
+
+        m_waylandState.xdgDecoration->setConfigure([](CCZxdgToplevelDecorationV1* r, zxdgToplevelDecorationV1Mode mode) {
+            g_logger->log(HT_LOG_DEBUG, "wayland window: decoration mode {}", mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE ? "server-side" : "client-side");
+        });
+
+        m_waylandState.xdgDecoration->sendSetMode(m_creationData.serverSideDecorations ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE :
+                                                                                         ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
+    }
+
     m_waylandState.fractional = makeShared<CCWpFractionalScaleV1>(g_waylandPlatform->m_waylandState.fractional->sendGetFractionalScale(m_waylandState.surface->resource()));
 
     m_waylandState.fractional->setPreferredScale([this](CCWpFractionalScaleV1*, uint32_t scale) {
@@ -184,6 +196,9 @@ void CWaylandWindow::close() {
 
     m_waylandState.frameCallback.reset();
 
+    // must go before the toplevel, otherwise it's an orphaned error
+    if (m_waylandState.xdgDecoration)
+        m_waylandState.xdgDecoration->sendDestroy();
     if (m_waylandState.xdgToplevel)
         m_waylandState.xdgToplevel->sendDestroy();
     if (m_waylandState.xdgSurface)
@@ -239,6 +254,15 @@ void CWaylandWindow::startInteractiveResize(eResizeEdge edges) {
 
     m_waylandState.xdgToplevel->sendResize(g_waylandPlatform->m_waylandState.seat->resource(), g_waylandPlatform->m_lastPointerButtonPressSerial,
                                            static_cast<xdgToplevelResizeEdge>(edges));
+}
+
+void CWaylandWindow::setTitle(const std::string& title) {
+    m_creationData.title = title;
+
+    if (!m_open || !m_waylandState.xdgToplevel)
+        return;
+
+    m_waylandState.xdgToplevel->sendSetTitle(m_creationData.title.c_str());
 }
 
 eResizeEdge CWaylandWindow::edgeForPos(const Vector2D& local) const {

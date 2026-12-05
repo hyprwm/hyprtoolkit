@@ -28,15 +28,17 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CTextBuilder>        fontSize(CFontSize&&);
         Hyprutils::Memory::CSharedPointer<CTextBuilder>        align(eFontAlignment);
         Hyprutils::Memory::CSharedPointer<CTextBuilder>        text(std::string&&);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        fontFamily(std::string&&);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        clampSize(Hyprutils::Math::Vector2D&&);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        callback(std::function<void()>&&);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        noEllipsize(bool);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        size(CDynamicSize&&);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        async(bool x);
-        Hyprutils::Memory::CSharedPointer<CTextBuilder>        interactable(bool x);
+        // whether the text is markup, on by default. Turn it off to show the text as-is
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> markup(bool);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> fontFamily(std::string&&);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> clampSize(Hyprutils::Math::Vector2D&&);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> callback(std::function<void()>&&);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> noEllipsize(bool);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> size(CDynamicSize&&);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> async(bool x);
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> interactable(bool x);
 
-        Hyprutils::Memory::CSharedPointer<CTextElement>        commence();
+        Hyprutils::Memory::CSharedPointer<CTextElement> commence();
 
       private:
         Hyprutils::Memory::CWeakPointer<CTextBuilder> m_self;

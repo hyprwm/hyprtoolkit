@@ -18,6 +18,7 @@
 #include "../palette/ConfigManager.hpp"
 #include "../system/Icons.hpp"
 #include "../sessionLock/WaylandSessionLock.hpp"
+#include "../helpers/Clipboard.hpp"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -32,26 +33,40 @@ using namespace Hyprutils::OS;
 
 class CWaylandClipboard final : public IClipboard {
   public:
+    // the app can hold on to this past the backend
     void setText(const std::string& text) override {
-        g_waylandPlatform->setClipboard(text);
+        setData(Clipboard::textOffers(text));
+    }
+
+    void setData(std::vector<SClipboardOffer>&& offers) override {
+        if (g_waylandPlatform)
+            g_waylandPlatform->setClipboard(std::move(offers));
     }
 
     std::string getText() override {
-        return g_waylandPlatform->readClipboard();
+        return g_waylandPlatform ? g_waylandPlatform->readClipboard() : "";
     }
 };
 
 class CWaylandTextInput final : public ITextInput {
   public:
     void activate(EmbeddedSurfaceID surface, const Hyprutils::Math::CBox& cursorBox, const std::string& surroundingText, size_t cursor) override {
-        if (!g_waylandPlatform->m_waylandState.textInput)
+        // the focused element activates again once we're entered
+        if (!g_waylandPlatform->m_waylandState.textInput || !g_waylandPlatform->m_waylandState.imState.entered)
             return;
 
-        if (!g_waylandPlatform->m_waylandState.imState.enabled) {
+        auto& im = g_waylandPlatform->m_waylandState.imState;
+
+        // IMEs may answer any commit with a done, which makes the element activate again
+        if (im.enabled && im.cursorBox == cursorBox)
+            return;
+
+        if (!im.enabled) {
             g_waylandPlatform->m_waylandState.textInput->sendEnable();
-            g_waylandPlatform->m_waylandState.imState.enabled = true;
+            im.enabled = true;
         }
 
+        im.cursorBox = cursorBox;
         g_waylandPlatform->m_waylandState.textInput->sendSetCursorRectangle(cursorBox.x, cursorBox.y, cursorBox.w, cursorBox.h);
         g_waylandPlatform->m_waylandState.textInput->sendCommit();
     }
@@ -61,6 +76,7 @@ class CWaylandTextInput final : public ITextInput {
             return;
 
         g_waylandPlatform->m_waylandState.textInput->sendDisable();
+        g_waylandPlatform->m_waylandState.textInput->sendCommit();
         g_waylandPlatform->m_waylandState.imState.enabled = false;
     }
 };
@@ -245,6 +261,12 @@ std::expected<SP<ISessionLockState>, eSessionLockError> CBackend::aquireSessionL
     if (!g_backendServices)
         return std::unexpected(LOCK_ERROR_PLATFORM_UNINITIALIZED);
     return g_backendServices->sessionLock->acquire();
+}
+
+uint32_t CBackend::currentModifiers() {
+    if (!g_waylandPlatform)
+        return 0;
+    return g_waylandPlatform->m_currentMods;
 }
 
 SP<IWindow> CBackend::openWindow(const SWindowCreationData& data) {
@@ -440,6 +462,8 @@ void CBackend::reloadTheme() {
             reloadRecurse(p->m_rootElement);
         }
     }
+
+    m_events.paletteChanged.emit();
 }
 
 void CBackend::addFd(int fd, std::function<void()>&& callback) {
@@ -489,7 +513,8 @@ void CBackend::doOnReadable(Hyprutils::OS::CFileDescriptor fd, std::function<voi
     auto      source = m_eventLoop->addFD(std::move(fd), Hyprutils::EventLoop::eEventMask::READABLE,
                                           [fn = std::move(fn)](Hyprutils::EventLoop::IFDSource& self, Hyprutils::EventLoop::FdEventMask events) mutable {
                                          self.remove();
-                                         if (events & Hyprutils::EventLoop::eEventMask::READABLE)
+                                         // a pipe whose writer closed with nothing left only reports a hangup, reading it gives the EOF
+                                         if (events & (Hyprutils::EventLoop::eEventMask::READABLE | Hyprutils::EventLoop::eEventMask::HUP))
                                              fn();
                                           });
     if (!source)

@@ -9,6 +9,8 @@
 
 #include "Window.hpp"
 
+#include <chrono>
+
 namespace Hyprtoolkit {
 
     class CRectangleElement;
@@ -46,48 +48,83 @@ namespace Hyprtoolkit {
         virtual void                      mouseEnter(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void                      mouseButton(const Input::eMouseButton button, bool state);
-        virtual void                      mouseAxis(const Input::eAxisAxis axis, float delta);
+        virtual void                      mouseAxis(const Input::SAxisEvent& e);
         virtual void                      mouseLeave();
 
+        virtual void                      dragEnter(SP<IDragOffer> offer, const Hyprutils::Math::Vector2D& local);
+        virtual void                      dragMotion(const Hyprutils::Math::Vector2D& local);
+        virtual void                      dragLeave();
+        virtual void                      drop();
+        void                              updateDropTarget(const Hyprutils::Math::Vector2D& coords);
+        SP<IElement>                      dropTargetAt(const Hyprutils::Math::Vector2D& coords);
+        virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
+
+        virtual void                      setKeyFilter(std::function<bool(const Input::SKeyboardKeyEvent&)>&& fn);
         virtual void                      keyboardKey(const Input::SKeyboardKeyEvent& e);
         virtual void                      unfocusKeyboard();
         virtual void                      setKeyboardFocus(SP<IElement>);
 
         virtual void                      updateFocus(const Hyprutils::Math::Vector2D& coords);
         virtual void                      setCursor(ePointerShape shape) = 0;
+        void                              refreshCursor();
 
         virtual void                      setIMTo(const Hyprutils::Math::CBox& box, const std::string& str, size_t cursor);
         virtual void                      resetIM();
 
         virtual void                      openTooltip(const std::string& s, const Hyprutils::Math::Vector2D& pos);
         virtual void                      closeTooltip();
+        void                              updateTooltipTarget(SP<IElement> el);
 
-        void                              initElementIfNeeded(SP<IElement>);
+        // whether an element is in this window and not hidden
+        bool reachable(const WP<IElement>& el) const;
+
+        void trackClick(Input::eMouseButton button);
+
+        void initElementIfNeeded(SP<IElement>);
 
         // Damage ring is in pixel coords
-        CDamageRing                        m_damageRing;
-        bool                               m_needsFrame = true;
-        WP<IToolkitWindow>                 m_self;
-        Hyprutils::Math::Vector2D          m_mousePos;
-        bool                               m_mouseIsDown = false;
+        CDamageRing               m_damageRing;
+        bool                      m_needsFrame = true;
+        WP<IToolkitWindow>        m_self;
+        Hyprutils::Math::Vector2D m_mousePos;
+        bool                      m_mouseIsDown = false;
 
-        std::string                        m_currentInput       = "";
-        size_t                             m_currentInputCursor = 0;
+        struct {
+            Input::eMouseButton                   button = Input::MOUSE_BUTTON_UNKNOWN;
+            WP<IElement>                          el;
+            Hyprutils::Math::Vector2D             pos;
+            std::chrono::steady_clock::time_point time;
+            uint32_t                              count = 0;
+        } m_lastClick;
 
-        SP<SToolkitFocusLock>              m_mainHoverElement;
-        std::vector<SP<SToolkitFocusLock>> m_hoveredElements;
-        WP<IElement>                       m_keyboardFocus;
-        bool                               m_scheduledRender   = false;
-        bool                               m_opaqueRegionDirty = true;
-        std::function<ePointerShape()>     m_pointerFn         = nullptr;
+        std::string                                          m_currentInput       = "";
+        size_t                                               m_currentInputCursor = 0;
 
-        std::vector<WP<IElement>>          m_needsReposition;
+        SP<SToolkitFocusLock>                                m_mainHoverElement;
+        std::vector<SP<SToolkitFocusLock>>                   m_hoveredElements;
+        WP<IElement>                                         m_keyboardFocus;
+
+        std::function<bool(const Input::SKeyboardKeyEvent&)> m_keyFilter;
+
+        bool                                                 m_scheduledRender   = false;
+        bool                                                 m_opaqueRegionDirty = true;
+        std::function<ePointerShape()>                       m_pointerFn         = nullptr;
+
+        std::vector<WP<IElement>>                            m_needsReposition;
+
+        // the drag over this window, if any
+        struct {
+            SP<IDragOffer>            offer;
+            WP<IElement>              target;
+            Hyprutils::Math::Vector2D pos;
+        } m_drag;
 
         struct {
             SP<IToolkitWindow>    tooltipPopup;
             SP<CRectangleElement> bg;
             SP<CTextElement>      text;
             ASP<CTimer>           hoverTooltipTimer;
+            WP<IElement>          hoverElement;
         } m_tooltip;
     };
 }
