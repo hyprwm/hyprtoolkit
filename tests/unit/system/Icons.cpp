@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <system/Icons.hpp>
+#include "../tricks/Tricks.hpp"
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
 #include <fstream>
@@ -44,10 +45,7 @@ TEST_F(CIconLookupTest, selectsResolutionAndKeepsThemePriority) {
     const std::vector<SIconDirectory> DIRS{{SMALL.parent_path(), "theme"}, {LARGE.parent_path(), "theme"}, {m_directory / "parent/scalable", "parent"}};
     const auto                        CANDIDATES = findIconCandidates(DIRS, "app");
     ASSERT_EQ(CANDIDATES.size(), 2U);
-    EXPECT_EQ(selectIconPath(CANDIDATES, 16), SMALL);
-    EXPECT_EQ(selectIconPath(CANDIDATES, 37), LARGE);
-    EXPECT_EQ(selectIconPath(CANDIDATES, 74), LARGE);
-    EXPECT_EQ(selectIconPath(CANDIDATES, 16), SMALL);
+    EXPECT_EQ(selectIconPath(CANDIDATES), LARGE);
 }
 
 TEST_F(CIconLookupTest, scalableAssetWinsWithinTheme) {
@@ -55,7 +53,7 @@ TEST_F(CIconLookupTest, scalableAssetWinsWithinTheme) {
     const auto VECTOR     = svg("scalable/app.svg");
     const auto CANDIDATES = findIconCandidates({{SMALL.parent_path(), "theme"}, {VECTOR.parent_path(), "theme"}}, "app");
     for (int size : {16, 37, 74}) {
-        EXPECT_EQ(selectIconPath(CANDIDATES, size), VECTOR);
+        EXPECT_EQ(selectIconPath(CANDIDATES), VECTOR);
         Hyprgraphics::CImageResource resource(VECTOR.string(), {double(size), double(size)});
         resource.render();
         ASSERT_TRUE(resource.m_asset.cairoSurface);
@@ -66,7 +64,7 @@ TEST_F(CIconLookupTest, scalableAssetWinsWithinTheme) {
 
 TEST_F(CIconLookupTest, absoluteMissingAndInvalidArtwork) {
     const auto VALID = svg("valid.svg");
-    EXPECT_EQ(selectIconPath(findIconCandidates({}, VALID.string()), 37), VALID);
+    EXPECT_EQ(selectIconPath(findIconCandidates({}, VALID.string())), VALID);
     EXPECT_TRUE(findIconCandidates({}, (m_directory / "absent.svg").string()).empty());
     const auto BROKEN = m_directory / "invalid.svg";
     std::ofstream(BROKEN) << "not an SVG";
@@ -79,17 +77,22 @@ TEST_F(CIconLookupTest, invalidThemeAssetFallsBackToParent) {
     std::ofstream(m_directory / "theme/app.svg") << "not an SVG";
     const auto VALID      = svg("parent/app.svg");
     const auto CANDIDATES = findIconCandidates({{m_directory / "theme", "theme"}, {VALID.parent_path(), "parent"}}, "app");
-    EXPECT_EQ(selectIconPath(CANDIDATES, 37), VALID);
+    EXPECT_EQ(selectIconPath(CANDIDATES), VALID);
 }
 
-TEST_F(CIconLookupTest, differentIconsAndSizesKeepTheirIdentity) {
+TEST_F(CIconLookupTest, cachedIconsKeepTheirSelectedPath) {
+    Tests::Tricks::createBackendSupport();
     const auto             RED  = svg("red.svg");
-    const auto             BLUE = svg("blue.svg", "blue");
-    CSystemIconDescription red, blue;
-    red.m_candidates  = findIconCandidates({}, RED.string());
-    blue.m_candidates = findIconCandidates({}, BLUE.string());
-    for (int i = 0; i < 100; ++i) {
-        EXPECT_EQ(red.pathForSize(i % 2 ? 37 : 74), RED);
-        EXPECT_EQ(blue.pathForSize(i % 2 ? 74 : 37), BLUE);
-    }
+    const auto             BLUE = png("blue.png", 64);
+    CSystemIconDescription red(RED.string()), blue(BLUE.string());
+    EXPECT_TRUE(red.exists());
+    EXPECT_TRUE(blue.exists());
+    EXPECT_EQ(red.m_bestPath, RED.string());
+    EXPECT_EQ(blue.m_bestPath, BLUE.string());
+
+    const CSystemIconDescription cachedRed(RED.string()), cachedBlue(BLUE.string());
+    EXPECT_EQ(cachedRed.m_bestPath, red.m_bestPath);
+    EXPECT_EQ(cachedBlue.m_bestPath, blue.m_bestPath);
+    EXPECT_TRUE(cachedRed.m_scalable);
+    EXPECT_FALSE(cachedBlue.m_scalable);
 }

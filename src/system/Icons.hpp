@@ -22,7 +22,7 @@ namespace Hyprtoolkit {
     };
 
     std::vector<SIconCandidate> findIconCandidates(const std::vector<SIconDirectory>& directories, const std::string& name);
-    std::filesystem::path       selectIconPath(const std::vector<SIconCandidate>& candidates, int pixelSize);
+    std::filesystem::path       selectIconPath(const std::vector<SIconCandidate>& candidates);
 
     class CSystemIconDescription : public ISystemIconDescription {
       public:
@@ -32,14 +32,11 @@ namespace Hyprtoolkit {
         CSystemIconDescription(const std::string& name);
         virtual ~CSystemIconDescription() = default;
 
-        virtual bool                exists();
-        virtual bool                scalable();
+        virtual bool exists();
+        virtual bool scalable();
 
-        std::string                 pathForSize(int pixelSize) const;
-        std::vector<SIconCandidate> m_candidates;
-
-        std::string                 m_bestPath = "";
-        bool                        m_scalable = false;
+        std::string  m_bestPath = "";
+        bool         m_scalable = false;
     };
 
     class CSystemIconFactory : public ISystemIconFactory {
@@ -48,10 +45,9 @@ namespace Hyprtoolkit {
         virtual ~CSystemIconFactory() = default;
 
         struct SIconCacheResult {
-            bool                        badIcon = true;
-            std::filesystem::path       path;
-            bool                        scalable = false;
-            std::vector<SIconCandidate> candidates;
+            bool                  badIcon = true;
+            std::filesystem::path path;
+            bool                  scalable = false;
         };
 
         /*

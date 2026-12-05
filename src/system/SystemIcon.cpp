@@ -49,14 +49,12 @@ std::vector<SIconCandidate> Hyprtoolkit::findIconCandidates(const std::vector<SI
     return candidates;
 }
 
-std::filesystem::path Hyprtoolkit::selectIconPath(const std::vector<SIconCandidate>& candidates, int pixelSize) {
-    pixelSize = std::max(1, pixelSize);
+std::filesystem::path Hyprtoolkit::selectIconPath(const std::vector<SIconCandidate>& candidates) {
     auto best = candidates.end();
     for (auto candidate = candidates.begin(); candidate != candidates.end(); ++candidate) {
         if (candidate->scalable)
             return candidate->path;
-        if (best == candidates.end() || (candidate->pixelSize >= pixelSize && (best->pixelSize < pixelSize || candidate->pixelSize < best->pixelSize)) ||
-            (candidate->pixelSize < pixelSize && best->pixelSize < pixelSize && candidate->pixelSize > best->pixelSize))
+        if (best == candidates.end() || candidate->pixelSize > best->pixelSize)
             best = candidate;
     }
     return best != candidates.end() ? best->path : std::filesystem::path{};
@@ -70,22 +68,17 @@ CSystemIconDescription::CSystemIconDescription(const std::string& name) {
     if (name.empty())
         return;
     if (const auto CK = g_iconFactory->getCached(name); CK) {
-        m_bestPath   = CK->badIcon ? "" : CK->path;
-        m_scalable   = CK->scalable;
-        m_candidates = CK->candidates;
+        m_bestPath = CK->badIcon ? "" : CK->path;
+        m_scalable = CK->scalable;
         return;
     }
 
-    m_candidates = findIconCandidates(g_iconFactory->m_lookupPaths, name);
-    if (m_candidates.empty() && !std::filesystem::path(name).is_absolute())
-        m_candidates = findIconCandidates({{"/usr/share/pixmaps", "pixmaps"}}, name);
-    m_bestPath = selectIconPath(m_candidates, 32).string();
-    m_scalable = std::ranges::any_of(m_candidates, [](const auto& candidate) { return candidate.scalable; });
-    g_iconFactory->cacheEntry(name, {.badIcon = m_bestPath.empty(), .path = m_bestPath, .scalable = m_scalable, .candidates = m_candidates});
-}
-
-std::string CSystemIconDescription::pathForSize(int pixelSize) const {
-    return selectIconPath(m_candidates, pixelSize).string();
+    auto candidates = findIconCandidates(g_iconFactory->m_lookupPaths, name);
+    if (candidates.empty() && !std::filesystem::path(name).is_absolute())
+        candidates = findIconCandidates({{"/usr/share/pixmaps", "pixmaps"}}, name);
+    m_bestPath = selectIconPath(candidates).string();
+    m_scalable = std::ranges::any_of(candidates, [](const auto& candidate) { return candidate.scalable; });
+    g_iconFactory->cacheEntry(name, {.badIcon = m_bestPath.empty(), .path = m_bestPath, .scalable = m_scalable});
 }
 
 bool CSystemIconDescription::exists() {

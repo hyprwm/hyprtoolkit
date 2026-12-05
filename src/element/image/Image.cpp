@@ -44,7 +44,7 @@ void CImageElement::paint() {
         return;
     }
 
-    if ((m_impl->scalable() || m_impl->data.icon) && m_impl->preferredSvgSize() != m_impl->lastRequestedSize && !m_impl->waitingForTex) {
+    if (m_impl->scalable() && m_impl->preferredSvgSize() != m_impl->lastRequestedSize && !m_impl->waitingForTex) {
         renderTex();
         assetToUse = m_impl->oldCacheEntry;
     }
@@ -107,7 +107,7 @@ void CImageElement::renderTex() {
         REQUEST->path     = m_impl->data.path;
         m_impl->lastPath  = m_impl->data.path;
     } else {
-        REQUEST->path     = reinterpretPointerCast<CSystemIconDescription>(m_impl->data.icon)->pathForSize(sc<int>(m_impl->preferredSvgSize().x));
+        REQUEST->path     = reinterpretPointerCast<CSystemIconDescription>(m_impl->data.icon)->m_bestPath;
         m_impl->lastPath  = REQUEST->path;
         const auto SIZE   = m_impl->preferredSvgSize();
         REQUEST->resource = makeAtomicShared<CImageResource>(REQUEST->path, SIZE);
@@ -224,9 +224,12 @@ std::string SImageImpl::getCacheString() {
     if (!data.icon)
         return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode)) :
                                              std::format("{}-{}", data.path, sc<int>(data.fitMode));
-    else
-        return std::format("icon-{}-{}x{}-{}", reinterpretPointerCast<CSystemIconDescription>(data.icon)->pathForSize(sc<int>(preferredSvgSize().x)), preferredSvgSize().x,
-                           preferredSvgSize().y, sc<int>(data.fitMode));
+
+    const auto ICON = reinterpretPointerCast<CSystemIconDescription>(data.icon);
+    if (ICON->scalable())
+        return std::format("icon-{}-{}x{}-{}", ICON->m_bestPath, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode));
+
+    return std::format("icon-{}-{}", ICON->m_bestPath, sc<int>(data.fitMode));
 }
 
 bool SImageImpl::scalable() const {

@@ -135,27 +135,53 @@ TEST(Element, imageRecognizesScalablePaths) {
     EXPECT_TRUE(image.scalable());
 }
 
-// Reusing rows must not reuse another application's texture, and changing the
-// physical size must select a different bitmap when one is available.
-TEST(Element, iconCacheTracksArtworkAndDisplayScale) {
+// Bitmap textures can be shared across display scales and element sizes,
+// but different artwork must retain separate cache entries.
+TEST(Element, bitmapIconCacheReusesTextureAcrossSizes) {
     Tests::Tricks::createBackendSupport();
-    const auto ICON    = makeShared<CSystemIconDescription>();
-    ICON->m_candidates = {{"small.png", 16, false}, {"large.png", 64, false}};
+    const auto ICON  = makeShared<CSystemIconDescription>();
+    ICON->m_bestPath = "large.png";
     SImageImpl image;
     image.data.icon       = ICON;
     const auto IMAGE      = CImageBuilder::begin()->icon(ICON)->commence();
     image.self            = IMAGE;
     IMAGE->impl->position = {0, 0, 16, 16};
-    const auto SMALL      = image.getCacheString();
-    EXPECT_NE(SMALL.find("small.png"), std::string::npos);
-    image.lastScale  = 2.F;
-    const auto LARGE = image.getCacheString();
-    EXPECT_NE(LARGE.find("large.png"), std::string::npos);
-    EXPECT_NE(SMALL, LARGE);
+    const auto ORIGINAL   = image.getCacheString();
+    EXPECT_NE(ORIGINAL.find("large.png"), std::string::npos);
+    EXPECT_FALSE(image.scalable());
+
+    image.lastScale = 2.F;
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+    IMAGE->impl->position = {0, 0, 64, 64};
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+
+    ICON->m_bestPath = "other.png";
+    EXPECT_NE(image.getCacheString(), ORIGINAL);
+}
+
+TEST(Element, svgIconCacheTracksRenderedSize) {
+    Tests::Tricks::createBackendSupport();
+    const auto ICON  = makeShared<CSystemIconDescription>();
+    ICON->m_bestPath = "app.svg";
+    ICON->m_scalable = true;
+    SImageImpl image;
+    image.data.icon       = ICON;
+    const auto IMAGE      = CImageBuilder::begin()->icon(ICON)->commence();
+    image.self            = IMAGE;
+    IMAGE->impl->position = {0, 0, 16, 16};
+    const auto ORIGINAL   = image.getCacheString();
+    EXPECT_TRUE(image.scalable());
+
+    image.lastScale   = 2.F;
+    const auto SCALED = image.getCacheString();
+    EXPECT_NE(SCALED, ORIGINAL);
     image.lastScale = 1.F;
-    EXPECT_EQ(image.getCacheString(), SMALL);
-    ICON->m_candidates = {{"other.png", 16, false}};
-    EXPECT_NE(image.getCacheString(), SMALL);
+    EXPECT_EQ(image.getCacheString(), ORIGINAL);
+    IMAGE->impl->position = {0, 0, 32, 32};
+    EXPECT_EQ(image.getCacheString(), SCALED);
+
+    ICON->m_bestPath = "other.svg";
+    EXPECT_NE(image.getCacheString(), SCALED);
 }
 
 class CImageLoadTest : public testing::Test {
