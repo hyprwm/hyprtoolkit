@@ -13,6 +13,8 @@
 #include <vector>
 #include <functional>
 
+#include <sys/types.h>
+
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-compose.h>
 
