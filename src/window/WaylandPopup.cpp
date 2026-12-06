@@ -57,12 +57,21 @@ void CWaylandPopup::open() {
 
     m_wlPopupState.xdgPositioner = makeShared<CCXdgPositioner>(g_waylandPlatform->m_waylandState.xdg->sendCreatePositioner());
 
-    m_wlPopupState.xdgPositioner->sendSetAnchorRect(m_creationData.pos.x, m_creationData.pos.y, 1, 1);
-    m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_TOP_LEFT);
+    uint32_t constraints = XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X;
+
+    if (m_creationData.anchorBox) {
+        const auto& BOX = *m_creationData.anchorBox;
+        m_wlPopupState.xdgPositioner->sendSetAnchorRect(BOX.x, BOX.y, std::max(1.0, BOX.w), std::max(1.0, BOX.h));
+        m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+        constraints |= XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
+    } else {
+        m_wlPopupState.xdgPositioner->sendSetAnchorRect(m_creationData.pos.x, m_creationData.pos.y, 1, 1);
+        m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_TOP_LEFT);
+    }
+
     m_wlPopupState.xdgPositioner->sendSetGravity(XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
     m_wlPopupState.xdgPositioner->sendSetSize(m_creationData.preferredSize.value_or(Vector2D{200, 200}).x, m_creationData.preferredSize.value_or(Vector2D{200, 200}).y);
-    m_wlPopupState.xdgPositioner->sendSetConstraintAdjustment(
-        (xdgPositionerConstraintAdjustment)(XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X));
+    m_wlPopupState.xdgPositioner->sendSetConstraintAdjustment(sc<xdgPositionerConstraintAdjustment>(constraints));
 
     m_wlPopupState.xdgPopup = makeShared<CCXdgPopup>(m_waylandState.xdgSurface->sendGetPopup(m_parent->m_waylandState.xdgSurface.get(), m_wlPopupState.xdgPositioner.get()));
 

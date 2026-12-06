@@ -2,6 +2,7 @@
 
 #include <hyprtoolkit/window/Window.hpp>
 #include <ext-session-lock-v1.hpp>
+#include <hyprutils/math/Box.hpp>
 
 #include "../helpers/Memory.hpp"
 
@@ -22,6 +23,9 @@ namespace Hyprtoolkit {
         // popups
         Hyprutils::Math::Vector2D pos;
         SP<IWindow>               parent;
+
+        // instead of pos: open below this box, or above if there's no room below
+        std::optional<Hyprutils::Math::CBox> anchorBox;
 
         // layers
         uint32_t                  layer         = 0;
