@@ -318,7 +318,8 @@ void CWaylandWindow::mouseMove(const Vector2D& local) {
 }
 
 void CWaylandWindow::mouseButton(const Input::eMouseButton button, bool state) {
-    if (m_creationData.resizable && state && button == Input::MOUSE_BUTTON_LEFT) {
+    // with a popup open, the click is for dismissing it
+    if (m_creationData.resizable && state && button == Input::MOUSE_BUTTON_LEFT && m_popups.empty()) {
         // an element claimed the position. don't steal the click for resize.
         const bool elementClaimed = m_mainHoverElement && m_mainHoverElement->m_el;
         if (!elementClaimed) {
