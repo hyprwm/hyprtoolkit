@@ -224,7 +224,8 @@ void SImageImpl::postImageScheduleRecalc() {
 
     // this can be in a paint, and whoever is told might change or drop us
     g_backend->addIdle([this, self = self, event = SImageLoadEvent{.success = !failed, .pixelSize = failed ? Vector2D{} : size}] {
-        if (!self)
+        // the callback could've been cleared since
+        if (!self || !data.onLoaded)
             return;
 
         data.onLoaded(self.lock(), event);
