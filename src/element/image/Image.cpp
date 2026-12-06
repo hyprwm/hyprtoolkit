@@ -181,7 +181,6 @@ void SImageImpl::postImageLoad(const SP<SImageLoadRequest>& request) {
         failed     = !loaded;
         if (loaded)
             size = request->resource->m_asset.pixelSize;
-        oldCacheEntry.reset();
     }
 
     std::erase(requests, request);
@@ -200,12 +199,12 @@ void SImageImpl::loadScreencopy() {
         g_logger->log(HT_LOG_ERROR, "Image: failed loading, couldn't import a screencopy frame");
 
     failed = !TEX;
-    oldCacheEntry.reset();
     postImageScheduleRecalc();
 }
 
 void SImageImpl::postImageScheduleRecalc() {
     waitingForTex = false;
+    oldCacheEntry.reset();
 
     const auto ANIMATION = cacheEntry ? cacheEntry->animation() : nullptr;
     frameListener        = ANIMATION ? ANIMATION->m_events.frame.listen([this] { self->impl->damageEntire(); }) : nullptr;
