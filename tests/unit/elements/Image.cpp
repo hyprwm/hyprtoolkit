@@ -189,6 +189,14 @@ TEST_F(CImageLoadTest, isntReportedToGoneElements) {
     EXPECT_FALSE(m_event);
 }
 
+TEST_F(CImageLoadTest, isntReportedOnceCleared) {
+    m_image.postImageScheduleRecalc();
+    m_image.data.onLoaded = {};
+
+    m_backend->runIdles();
+    EXPECT_FALSE(m_event);
+}
+
 // icons are recolored to the palette, so a cached icon can't be reused once the palette changed
 TEST_F(CImageLoadTest, iconCacheStringFollowsThePalette) {
     const auto icon  = makeShared<CSystemIconDescription>();
