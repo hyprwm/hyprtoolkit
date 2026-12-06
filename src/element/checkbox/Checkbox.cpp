@@ -14,8 +14,16 @@
 using namespace Hyprtoolkit;
 using namespace Hyprgraphics;
 
-constexpr float     BOX_SIZE  = 14.F;
-constexpr float     LABEL_GAP = 8.F;
+constexpr float BOX_SIZE  = 14.F;
+constexpr float LABEL_GAP = 8.F;
+
+// a checkbox with too much rounding looks like a radio
+static int boxRounding(eCheckboxStyle style) {
+    if (style == HT_CHECKBOX_STYLE_RADIO)
+        return 7;
+
+    return std::min(g_palette->m_vars.smallRounding, 3);
+}
 
 static SP<IElement> createForeground(SCheckboxImpl* impl) {
     auto fgColor = [impl] {
@@ -53,12 +61,9 @@ SP<CCheckboxElement> CCheckboxElement::create(const SCheckboxData& data) {
 CCheckboxElement::CCheckboxElement(const SCheckboxData& data) : IElement(), m_impl(makeUnique<SCheckboxImpl>()) {
     m_impl->data = data;
 
-    const bool RADIO    = data.style == HT_CHECKBOX_STYLE_RADIO;
-    const int  ROUNDING = RADIO ? 7 : g_palette->m_vars.smallRounding;
-
     m_impl->background = CRectangleBuilder::begin()
                              ->color([] { return g_palette->m_colors.base; })
-                             ->rounding(ROUNDING)
+                             ->rounding(boxRounding(data.style))
                              ->borderColor([] { return g_palette->m_colors.alternateBase; })
                              ->borderThickness(1)
                              ->size(CDynamicSize{CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {BOX_SIZE, BOX_SIZE}})
@@ -146,7 +151,7 @@ void CCheckboxElement::replaceData(const SCheckboxData& data) {
 
     if (STYLE_CHANGED) {
         m_impl->background->removeChild(m_impl->foreground);
-        m_impl->background->rebuild()->rounding(data.style == HT_CHECKBOX_STYLE_RADIO ? 7 : g_palette->m_vars.smallRounding)->commence();
+        m_impl->background->rebuild()->rounding(boxRounding(data.style))->commence();
         m_impl->foreground = createForeground(m_impl.get());
         m_impl->background->addChild(m_impl->foreground);
     } else
