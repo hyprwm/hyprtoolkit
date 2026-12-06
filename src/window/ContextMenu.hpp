@@ -6,8 +6,7 @@
 #include "../helpers/Signal.hpp"
 
 namespace Hyprtoolkit {
-    class IElement;
-    class CRectangleElement;
+    class COptionList;
 
     struct SContextMenuItemData {
         std::string                name;
@@ -20,16 +19,6 @@ namespace Hyprtoolkit {
         std::vector<SP<CContextMenuItem>> items;
     };
 
-    struct SContextMenuRow {
-        WP<CContextMenuItem>  item;
-        SP<CRectangleElement> background;
-
-        bool                  hovered = false;
-
-        // releases only count after a press on the same row
-        bool pressed = false;
-    };
-
     struct SContextMenuImpl {
         SContextMenuData data;
 
@@ -38,8 +27,7 @@ namespace Hyprtoolkit {
         SP<IWindow>      popup;
 
         // what's in the popup, built when it opens
-        SP<IElement>                     content;
-        std::vector<SP<SContextMenuRow>> rows;
+        UP<COptionList> list;
 
         struct {
             CHyprSignalListener popupClosed;
