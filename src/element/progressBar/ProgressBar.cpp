@@ -32,6 +32,7 @@ CProgressBarElement::CProgressBarElement(const SProgressBarData& data) : IElemen
                              ->commence();
 
     m_impl->background->setPositionMode(HT_POSITION_ABSOLUTE);
+    m_impl->background->impl->clipChildren = true;
 
     const float W = m_impl->data.indeterminate ? PROGRESSBAR_PULSE_WIDTH : std::clamp(m_impl->data.value, 0.F, 1.F);
 
