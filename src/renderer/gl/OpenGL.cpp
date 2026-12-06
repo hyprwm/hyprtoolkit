@@ -503,20 +503,30 @@ COpenGLRenderer::COpenGLRenderer(int drmFD) : m_drmFD(drmFD) {
     if (!success) {
         g_logger->log(HT_LOG_WARNING, "EGL: EXT_platform_device or EGL_EXT_device_query not supported, using gbm");
         if (EGLEXTENSIONS.contains("KHR_platform_gbm")) {
-            success = true;
             m_gbmFD = CFileDescriptor{openRenderNode(drmFD)};
-            if (!m_gbmFD.isValid())
-                RASSERT(false, "Couldn't open a gbm fd");
+            if (!m_gbmFD.isValid()) {
+                g_logger->log(HT_LOG_ERROR, "Couldn't open a gbm fd");
+                m_failed = true;
+                return;
+            }
 
             m_gbmDevice = gbm_create_device(m_gbmFD.get());
-            if (!m_gbmDevice)
-                RASSERT(false, "Couldn't open a gbm device");
+            if (!m_gbmDevice) {
+                g_logger->log(HT_LOG_ERROR, "Couldn't open a gbm device");
+                m_failed = true;
+                return;
+            }
 
+            success = true;
             initEGL(true);
         }
     }
 
-    RASSERT(success, "EGL does not support KHR_platform_gbm or EXT_platform_device, this is an issue with your gpu driver.");
+    if (!success) {
+        g_logger->log(HT_LOG_ERROR, "EGL does not support KHR_platform_gbm or EXT_platform_device, this is an issue with your gpu driver.");
+        m_failed = true;
+        return;
+    }
 
     makeEGLCurrent();
 
@@ -548,6 +558,10 @@ COpenGLRenderer::COpenGLRenderer(int drmFD) : m_drmFD(drmFD) {
 }
 
 COpenGLRenderer::~COpenGLRenderer() {
+    // nothing egl was set up
+    if (m_failed)
+        return;
+
     makeEGLCurrent();
     if (m_borrowedContext)
         saveGLState();
@@ -588,6 +602,10 @@ COpenGLRenderer::~COpenGLRenderer() {
 
     if (m_gbmDevice)
         gbm_device_destroy(m_gbmDevice);
+}
+
+bool COpenGLRenderer::good() const {
+    return !m_failed;
 }
 
 bool COpenGLRenderer::explicitSyncSupported() {

@@ -218,7 +218,16 @@ SP<IBackend> IBackend::create() {
         g_backend.reset();
         return nullptr;
     }
-    g_openGL   = makeShared<COpenGLRenderer>(g_waylandPlatform->m_drmState.fd);
+    g_openGL = makeShared<COpenGLRenderer>(g_waylandPlatform->m_drmState.fd);
+    if (!g_openGL->good()) {
+        g_logger->log(HT_LOG_ERROR, "couldn't start the GL renderer");
+        g_openGL.reset();
+        g_waylandPlatform = nullptr;
+        g_backendServices.reset();
+        g_waylandBackend.reset();
+        g_backend.reset();
+        return nullptr;
+    }
     g_renderer = g_openGL;
 
     if (!backend->initializeEventLoop()) {

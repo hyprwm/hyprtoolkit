@@ -31,6 +31,9 @@ namespace Hyprtoolkit {
         COpenGLRenderer();
         virtual ~COpenGLRenderer();
 
+        // false if it couldn't start
+        bool                          good() const;
+
         virtual void                  beginRendering(SP<IToolkitWindow> window, SP<Aquamarine::IBuffer> buf);
         virtual void                  beginRenderingExternal(SP<IToolkitWindow> window, uint32_t bufferAge);
         virtual void                  render(bool ignoreSync);
@@ -82,6 +85,7 @@ namespace Hyprtoolkit {
         int                            m_drmFD            = -1;
         bool                           m_syncobjSupported = false;
         bool                           m_borrowedContext  = false;
+        bool                           m_failed           = false;
         GLint                          m_maxTextureSize   = 0;
 
         struct {
