@@ -13,9 +13,7 @@
 
 namespace Hyprtoolkit {
     class CComboboxClickable;
-    class CButtonElement;
-    class CColumnLayoutElement;
-    class CScrollAreaElement;
+    class COptionList;
     class IWindow;
 
     struct SDropdownHandleData {
@@ -63,11 +61,8 @@ namespace Hyprtoolkit {
         SP<CDropdownHandleElement> handle;
 
         struct {
-            SP<IWindow>                     popup;
-            SP<CRectangleElement>           background;
-            SP<CColumnLayoutElement>        layout;
-            SP<CScrollAreaElement>          scroll;
-            std::vector<SP<CButtonElement>> buttons;
+            SP<IWindow>     popup;
+            UP<COptionList> list;
         } dropdown;
 
         bool primedForUp = false;
