@@ -1,10 +1,7 @@
 #include "Combobox.hpp"
 
 #include <hyprtoolkit/palette/Palette.hpp>
-#include <hyprtoolkit/element/ScrollArea.hpp>
 #include <hyprtoolkit/element/RowLayout.hpp>
-#include <hyprtoolkit/element/ColumnLayout.hpp>
-#include <hyprtoolkit/element/Button.hpp>
 
 #include "../../core/InternalBackend.hpp"
 #include "../../core/BackendContext.hpp"
@@ -13,6 +10,7 @@
 #include "../../window/ToolkitWindow.hpp"
 #include "../../core/AnimationManager.hpp"
 #include "../../window/Window.hpp"
+#include "../../window/OptionList.hpp"
 #include "../Element.hpp"
 
 #include "../../Macros.hpp"
@@ -28,11 +26,8 @@ SP<CComboboxElement> CComboboxElement::create(const SComboboxData& data) {
     return p;
 }
 
-constexpr float INNER_MARG             = 4.F;
-constexpr float HANDLE_SIZE            = 12.F;
-constexpr float DROPDOWN_BUTTON_HEIGHT = 30.F;
-constexpr float DROPDOWN_BUTTON_PAD    = 2.F;
-constexpr float DROPDOWN_MARGIN_OUTER  = 6.F;
+constexpr float INNER_MARG  = 4.F;
+constexpr float HANDLE_SIZE = 12.F;
 
 CComboboxElement::CComboboxElement(const SComboboxData& data) : IElement(), m_impl(makeUnique<SComboboxImpl>()) {
     m_impl->data = data;
@@ -116,22 +111,42 @@ void CComboboxElement::openDropdown() {
     if (m_impl->dropdown.popup || m_impl->data.items.empty() || !impl->window)
         return;
 
-    const Vector2D POPUP_SIZE = Vector2D{
-        100.F + impl->position.size().x + (2 * DROPDOWN_BUTTON_PAD),
-        std::min( //
-            (DROPDOWN_BUTTON_HEIGHT * m_impl->data.items.size()) + (DROPDOWN_BUTTON_PAD * (m_impl->data.items.size() - 1)) + (2 * DROPDOWN_BUTTON_PAD) +
-                (2 * DROPDOWN_MARGIN_OUTER), //
-            600.F                            //
-            ),
-    };
+    std::vector<SOption> options;
+    options.reserve(m_impl->data.items.size());
 
-    m_impl->dropdown.popup = impl->window->openPopup(SWindowCreationData{
-        .preferredSize = POPUP_SIZE,
-        .pos           = impl->position.pos() - Vector2D{50.F, 0.F} + Vector2D{0.F, impl->position.size().y},
+    for (const auto& item : m_impl->data.items) {
+        options.emplace_back(SOption{.name = item});
+    }
+
+    m_impl->dropdown.list = makeUnique<COptionList>(SOptionListData{
+        .options  = std::move(options),
+        .markup   = m_impl->data.markup,
+        .minWidth = sc<float>(impl->position.w),
+        .onActivated =
+            [this, self = m_impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}](size_t i) {
+                // not from the popup's own input, closing it destroys what's handling it
+                g_backend->addIdle([this, self, lifetime, i] {
+                    if (!self || !lifetime)
+                        return;
+
+                    closeDropdown();
+                    setSelection(i);
+
+                    if (m_impl->data.onChanged)
+                        m_impl->data.onChanged(m_impl->self.lock(), i);
+                });
+            },
     });
 
-    if (!m_impl->dropdown.popup)
+    m_impl->dropdown.popup = impl->window->openPopup(SWindowCreationData{
+        .preferredSize = m_impl->dropdown.list->size(),
+        .anchorBox     = impl->position,
+    });
+
+    if (!m_impl->dropdown.popup) {
+        m_impl->dropdown = {};
         return;
+    }
 
     m_impl->listeners.popupClosed = m_impl->dropdown.popup->m_events.popupClosed.listen([this, self = m_impl->self] {
         if (!self)
@@ -140,61 +155,7 @@ void CComboboxElement::openDropdown() {
         m_impl->dropdown = {};
     });
 
-    m_impl->dropdown.scroll = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
-
-    m_impl->dropdown.layout = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->gap(DROPDOWN_BUTTON_PAD)->commence();
-    m_impl->dropdown.layout->setMargin(DROPDOWN_BUTTON_PAD);
-
-    m_impl->dropdown.background = CRectangleBuilder::begin()
-                                      ->color([] { return g_palette->m_colors.background; })
-                                      ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})
-                                      ->rounding(g_palette->m_vars.bigRounding)
-                                      ->borderColor([] { return g_palette->m_colors.alternateBase; })
-                                      ->borderThickness(1)
-                                      ->commence();
-
-    m_impl->dropdown.background->setMargin(1);
-    m_impl->dropdown.scroll->setMargin(DROPDOWN_MARGIN_OUTER);
-
-    m_impl->dropdown.popup->m_rootElement->addChild(m_impl->dropdown.background);
-    m_impl->dropdown.background->addChild(m_impl->dropdown.scroll);
-    m_impl->dropdown.scroll->addChild(m_impl->dropdown.layout);
-
-    m_impl->dropdown.buttons.clear();
-
-    for (size_t i = 0; i < m_impl->data.items.size(); ++i) {
-        m_impl->dropdown.buttons.emplace_back(CButtonBuilder::begin()
-                                                  ->label(std::string{m_impl->data.items.at(i)})
-                                                  ->markup(m_impl->data.markup)
-                                                  ->noBorder(true)
-                                                  ->noBg(true)
-                                                  ->alignText(HT_FONT_ALIGN_LEFT)
-                                                  ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, DROPDOWN_BUTTON_HEIGHT}})
-                                                  ->onMainClick([i, this, self = m_impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}](SP<CButtonElement> e) {
-                                                      if (!self || !lifetime)
-                                                          return;
-
-                                                      setSelection(i);
-                                                      if (m_impl->data.onChanged)
-                                                          m_impl->data.onChanged(m_impl->self.lock(), i);
-
-                                                      // onChanged can drop us
-                                                      if (!self)
-                                                          return;
-
-                                                      g_backend->addIdle([this, self = m_impl->self, lifetime] {
-                                                          if (!self || !lifetime)
-                                                              return;
-
-                                                          closeDropdown();
-                                                      });
-                                                  })
-                                                  ->commence() //
-        );
-
-        m_impl->dropdown.layout->addChild(m_impl->dropdown.buttons.back());
-    }
-
+    m_impl->dropdown.popup->m_rootElement->addChild(m_impl->dropdown.list->element());
     m_impl->dropdown.popup->open();
 
     impl->grouped = true;
