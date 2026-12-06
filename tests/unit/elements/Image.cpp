@@ -189,6 +189,14 @@ TEST_F(CImageLoadTest, isntReportedToGoneElements) {
     EXPECT_FALSE(m_event);
 }
 
+// a cache hit mustn't keep the texture it replaced alive
+TEST_F(CImageLoadTest, dropsTheOldEntry) {
+    m_image.oldCacheEntry = makeShared<Asset::CAssetCacheEntry>("old");
+    m_image.postImageScheduleRecalc();
+
+    EXPECT_FALSE(m_image.oldCacheEntry);
+}
+
 TEST_F(CImageLoadTest, isntReportedOnceCleared) {
     m_image.postImageScheduleRecalc();
     m_image.data.onLoaded = {};
