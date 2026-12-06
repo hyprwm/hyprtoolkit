@@ -4,6 +4,7 @@
 
 #include "../tricks/Tricks.hpp"
 #include "window/ContextMenu.hpp"
+#include "window/OptionList.hpp"
 #include "element/Element.hpp"
 
 using namespace Hyprtoolkit;
@@ -43,10 +44,10 @@ TEST(ContextMenu, buildsARowPerItem) {
     menu->buildContent();
 
     // separators aren't clickable
-    EXPECT_EQ(menu->m_impl->rows.size(), 2);
+    EXPECT_EQ(menu->m_impl->list->rows(), 2);
 
     // what the popup is sized to
-    const auto SIZE = menu->m_impl->content->measure();
+    const auto SIZE = menu->m_impl->list->size();
     EXPECT_GT(SIZE.x, 0);
     EXPECT_GT(SIZE.y, 28 * 2);
 }
