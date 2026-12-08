@@ -25,6 +25,36 @@ static SP<IBackend> backend;
 // how far the pointer has to move with the button down before it's a drag
 constexpr double             DRAG_THRESHOLD = 8;
 
+static SDragIcon makeDragIcon() {
+    constexpr int SIZE   = 64;
+    constexpr int RADIUS = 12;
+
+    SDragIcon     icon{
+        .pixels  = std::vector<uint8_t>(SIZE * SIZE * 4, 0),
+        .size    = {SIZE, SIZE},
+        .hotspot = {SIZE / 2.0, SIZE / 2.0},
+    };
+
+    for (int y = 0; y < SIZE; y++) {
+        for (int x = 0; x < SIZE; x++) {
+            const int  DX     = std::max({RADIUS - x, x - (SIZE - 1 - RADIUS), 0});
+            const int  DY     = std::max({RADIUS - y, y - (SIZE - 1 - RADIUS), 0});
+            const bool INSIDE = DX * DX + DY * DY <= RADIUS * RADIUS;
+
+            if (!INSIDE)
+                continue;
+
+            const size_t INDEX     = (sc<size_t>(y) * SIZE + x) * 4;
+            icon.pixels[INDEX]     = 0xd0 * 4 / 5;
+            icon.pixels[INDEX + 1] = 0x6f * 4 / 5;
+            icon.pixels[INDEX + 2] = 0x2f * 4 / 5;
+            icon.pixels[INDEX + 3] = 0xcc;
+        }
+    }
+
+    return icon;
+}
+
 static SP<CRectangleElement> box(const std::string& label, SP<CTextElement>& text) {
     auto rect = CRectangleBuilder::begin()
                     ->color([] { return CHyprColor{0.15F, 0.15F, 0.18F}; })
@@ -85,6 +115,7 @@ int main(int argc, char** argv) {
                     std::println("source: sending {}", mime);
                     return mime == "text/uri-list" ? std::string{"file:///tmp/hyprtoolkit%20dnd.txt\r\n"} : std::format("hello from drag #{}", N);
                 },
+            .icon = makeDragIcon(),
         });
 
         if (!DRAG) {

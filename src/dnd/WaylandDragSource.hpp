@@ -17,9 +17,13 @@ namespace Hyprtoolkit {
         // whether an offer has exactly what we offered
         bool                   offers(const std::vector<std::string>& mimeTypes) const;
 
+        SP<CCWlSurface>        createIcon();
+
         void                   releaseWayland();
 
         SP<CCWlDataSource>     m_source;
+        SP<CCWlSurface>        m_iconSurface;
+        SP<CCWlBuffer>         m_iconBuffer;
         SDragSourceData        m_data;
         WP<CWaylandDragSource> m_self;
 
