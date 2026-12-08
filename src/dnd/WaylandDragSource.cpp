@@ -3,6 +3,9 @@
 #include <hyprutils/memory/Casts.hpp>
 #include <hyprutils/os/FileDescriptor.hpp>
 
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include "../core/platforms/WaylandPlatform.hpp"
 #include "../helpers/PipeIO.hpp"
 
@@ -71,11 +74,47 @@ bool CWaylandDragSource::offers(const std::vector<std::string>& mimeTypes) const
     return m_source && mimeTypes == m_data.mimeTypes;
 }
 
+SP<CCWlSurface> CWaylandDragSource::createIcon() {
+    if (!m_data.icon || !g_waylandPlatform)
+        return nullptr;
+
+    const auto& ICON   = *m_data.icon;
+    const auto& STATE  = g_waylandPlatform->m_waylandState;
+    const auto  WIDTH  = sc<int>(ICON.size.x);
+    const auto  HEIGHT = sc<int>(ICON.size.y);
+    const auto  STRIDE = WIDTH * 4;
+    const auto  BYTES  = sc<size_t>(STRIDE) * HEIGHT;
+
+    if (WIDTH < 1 || HEIGHT < 1 || ICON.pixels.size() < BYTES || !STATE.shm || !STATE.compositor)
+        return nullptr;
+
+    const Hyprutils::OS::CFileDescriptor FD{memfd_create("hyprtoolkit-drag-icon", MFD_CLOEXEC)};
+    if (!FD.isValid() || ftruncate(FD.get(), BYTES) != 0 || !writeAll(FD.get(), {rc<const char*>(ICON.pixels.data()), BYTES}))
+        return nullptr;
+
+    const auto POOL = makeShared<CCWlShmPool>(STATE.shm->sendCreatePool(FD.get(), BYTES));
+    m_iconBuffer    = makeShared<CCWlBuffer>(POOL->sendCreateBuffer(0, WIDTH, HEIGHT, STRIDE, WL_SHM_FORMAT_ARGB8888));
+    POOL->sendDestroy();
+
+    m_iconSurface = makeShared<CCWlSurface>(STATE.compositor->sendCreateSurface());
+    m_iconSurface->sendAttach(m_iconBuffer.get(), 0, 0);
+    m_iconSurface->sendOffset(-sc<int>(ICON.hotspot.x), -sc<int>(ICON.hotspot.y));
+    m_iconSurface->sendDamageBuffer(0, 0, WIDTH, HEIGHT);
+    m_iconSurface->sendCommit();
+
+    return m_iconSurface;
+}
+
 void CWaylandDragSource::end() {
+    m_iconSurface.reset();
+    m_iconBuffer.reset();
+
     if (g_waylandPlatform && g_waylandPlatform->m_dragSource == m_self)
         g_waylandPlatform->m_dragSource.reset();
 }
 
 void CWaylandDragSource::releaseWayland() {
+    m_iconSurface.reset();
+    m_iconBuffer.reset();
     m_source.reset();
 }
