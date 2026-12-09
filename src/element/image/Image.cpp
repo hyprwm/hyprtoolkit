@@ -108,9 +108,13 @@ void CImageElement::renderTex() {
 
         m_impl->lastData = m_impl->data.data.data();
     } else if (!m_impl->data.icon) {
-        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path);
+        const auto SIZE   = m_impl->preferredSvgSize();
+        REQUEST->resource = makeAtomicShared<CImageResource>(m_impl->data.path, SIZE);
         REQUEST->path     = m_impl->data.path;
         m_impl->lastPath  = m_impl->data.path;
+
+        if (m_impl->scalable() && (SIZE.x == 0 || SIZE.y == 0))
+            return;
     } else {
         REQUEST->path     = reinterpretPointerCast<CSystemIconDescription>(m_impl->data.icon)->m_bestPath;
         m_impl->lastPath  = REQUEST->path;
