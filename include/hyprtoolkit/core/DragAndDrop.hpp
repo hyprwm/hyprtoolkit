@@ -72,6 +72,12 @@ namespace Hyprtoolkit {
         Hyprutils::Math::Vector2D local;
     };
 
+    struct SDragIcon {
+        std::vector<uint8_t>      pixels;
+        Hyprutils::Math::Vector2D size;
+        Hyprutils::Math::Vector2D hotspot;
+    };
+
     struct SDragSourceData {
         /* what the data can be given as, at least one */
         std::vector<std::string> mimeTypes;
@@ -81,6 +87,8 @@ namespace Hyprtoolkit {
 
         /* gives the data as one of mimeTypes, whenever a target asks for it */
         std::function<std::string(const std::string& mime)> provider;
+
+        std::optional<SDragIcon>                            icon;
     };
 
     /*
