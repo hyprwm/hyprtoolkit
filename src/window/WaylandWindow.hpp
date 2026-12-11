@@ -14,6 +14,7 @@ namespace Hyprtoolkit {
         virtual void setSize(const Hyprutils::Math::Vector2D& size);
         virtual void startInteractiveResize(eResizeEdge edges);
         virtual void setTitle(const std::string& title);
+        virtual void setFullscreen(bool fullscreen);
 
         virtual void mouseMove(const Hyprutils::Math::Vector2D& local);
         virtual void mouseButton(const Input::eMouseButton button, bool state);
@@ -43,6 +44,8 @@ namespace Hyprtoolkit {
         bool m_isResizing     = false;
         bool m_isTiled        = false;
         bool m_closeRequested = false;
+
+        bool m_wantsFullscreen = false;
 
         friend class CWaylandPlatform;
         friend class CWaylandPopup;

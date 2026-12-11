@@ -142,6 +142,10 @@ namespace Hyprtoolkit {
         // no-op for layer, lock, popup.
         virtual void setTitle(const std::string& title) {}
 
+        // ask the compositor to (un)fullscreen the window. advisory only.
+        // persists across close() / open(). no-op for layer, lock, popup.
+        virtual void setFullscreen(bool fullscreen) {}
+
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> resized;
