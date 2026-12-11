@@ -157,6 +157,9 @@ void CWaylandWindow::open() {
     if (m_creationData.maxSize)
         m_waylandState.xdgToplevel->sendSetMaxSize(m_creationData.maxSize->x, m_creationData.maxSize->y);
 
+    if (m_wantsFullscreen)
+        m_waylandState.xdgToplevel->sendSetFullscreen(nullptr);
+
     auto inputRegion = makeShared<CCWlRegion>(g_waylandPlatform->m_waylandState.compositor->sendCreateRegion());
     inputRegion->sendAdd(0, 0, INT32_MAX, INT32_MAX);
 
@@ -263,6 +266,18 @@ void CWaylandWindow::setTitle(const std::string& title) {
         return;
 
     m_waylandState.xdgToplevel->sendSetTitle(m_creationData.title.c_str());
+}
+
+void CWaylandWindow::setFullscreen(bool fullscreen) {
+    m_wantsFullscreen = fullscreen;
+
+    if (!m_open || !m_waylandState.xdgToplevel)
+        return;
+
+    if (fullscreen)
+        m_waylandState.xdgToplevel->sendSetFullscreen(nullptr);
+    else
+        m_waylandState.xdgToplevel->sendUnsetFullscreen();
 }
 
 eResizeEdge CWaylandWindow::edgeForPos(const Vector2D& local) const {
