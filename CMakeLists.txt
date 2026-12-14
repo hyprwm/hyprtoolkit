@@ -87,6 +87,10 @@ set_target_properties(hyprtoolkit PROPERTIES VERSION ${HYPRTOOLKIT_VERSION}
 target_link_libraries(hyprtoolkit PUBLIC OpenGL::EGL OpenGL::OpenGL
                                          PkgConfig::deps)
 
+# Bind our own calls to our own functions. Otherwise a host exporting a symbol
+# with the same name (e.g. Hyprland's CShader::destroy()) would interpose it.
+target_link_options(hyprtoolkit PRIVATE -Wl,-Bsymbolic-functions)
+
 check_include_file("sys/inotify.h" HAS_INOTIFY)
 pkg_check_modules(inotify IMPORTED_TARGET libinotify)
 if(NOT HAS_INOTIFY AND inotify_FOUND)
