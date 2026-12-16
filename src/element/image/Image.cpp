@@ -157,7 +157,7 @@ void SImageImpl::postImageLoad(const SP<SImageLoadRequest>& request) {
         return;
 
     bool loaded = false;
-    if (request->resource->m_asset.cairoSurface) {
+    if (request->resource->m_asset.buffer) {
         ASP<IAsyncResource> resourceGeneric(request->resource);
         const auto          imageSize = request->resource->m_asset.pixelSize;
 
