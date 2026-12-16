@@ -721,7 +721,9 @@ SP<IDragSource> CWaylandPlatform::startDrag(SP<CCWlSurface> origin, SDragSourceD
 
     m_dragSource = CWaylandDragSource::create(makeShared<CCWlDataSource>(m_waylandState.dataDeviceManager->sendCreateDataSource()), std::move(data));
 
-    m_waylandState.dataDevice->sendStartDrag(m_dragSource->m_source.get(), origin.get(), nullptr, m_lastGrabSerial);
+    const auto ICON = m_dragSource->createIcon();
+
+    m_waylandState.dataDevice->sendStartDrag(m_dragSource->m_source.get(), origin.get(), ICON ? ICON.get() : nullptr, m_lastGrabSerial);
     wl_display_flush(m_waylandState.display);
 
     return m_dragSource;
