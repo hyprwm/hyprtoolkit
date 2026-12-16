@@ -11,6 +11,10 @@
 #include "../RendererTexture.hpp"
 #include "../../helpers/Memory.hpp"
 
+namespace Hyprutils::Math {
+    class CRegion;
+}
+
 namespace Hyprtoolkit {
     struct SBackendLifetime;
     enum eGLTextureType : uint8_t {
@@ -55,5 +59,11 @@ namespace Hyprtoolkit {
         void                              releaseFromRenderer();
         void                              allocate();
         void                              bind();
+
+        // allocates storage with the size of the buffer, and uploads all of it
+        void createFrom(Hyprgraphics::CPixelBuffer& buffer);
+
+        // uploads a region of the buffer, which has to have the same size as the texture
+        void uploadRegion(Hyprgraphics::CPixelBuffer& buffer, const Hyprutils::Math::CRegion& region);
     };
 };

@@ -7,8 +7,8 @@
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Misc.hpp>
 #include <hyprutils/math/Region.hpp>
-#include <hyprgraphics/cairo/CairoSurface.hpp>
 #include <hyprgraphics/color/Color.hpp>
+#include <hyprgraphics/image/PixelBuffer.hpp>
 #include <hyprgraphics/resource/resources/AsyncResource.hpp>
 #include <aquamarine/buffer/Buffer.hpp>
 
@@ -83,11 +83,11 @@ namespace Hyprtoolkit {
         virtual SP<IRendererTexture> uploadTexture(const STextureData& data)                                = 0;
         virtual SP<IRendererTexture> importTexture(const SImportData& data)                                 = 0; // null if it can't be
 
-        // from an ARGB32 surface, null if it's broken or too big
-        virtual SP<IRendererTexture> createTexture(CCairoSurface& surface) = 0;
+        // null if it's too big
+        virtual SP<IRendererTexture> createTexture(CPixelBuffer& buffer) = 0;
 
-        // uploads a region of the surface, which has to have the same size as the texture. Both only while rendering
-        virtual void              updateTexture(const SP<IRendererTexture>& texture, CCairoSurface& surface, const CRegion& region) = 0;
+        // uploads a region of the buffer, which has to have the same size as the texture. Both only while rendering
+        virtual void              updateTexture(const SP<IRendererTexture>& texture, CPixelBuffer& buffer, const CRegion& region) = 0;
 
         virtual void              renderTexture(const STextureRenderData& data) = 0;
         virtual void              renderBorder(const SBorderRenderData& data)   = 0;
