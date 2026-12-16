@@ -58,7 +58,7 @@ std::expected<Hyprtoolkit::SPixelBuffer, eScreencopyError> CWaylandScreencopyFra
     if (m_transform != HYPRUTILS_TRANSFORM_NORMAL)
         pixels = Transform::pixelsToUpright(pixels, BOX.size(), m_transform);
 
-    return SPixelBuffer{.size = BOX.size(), .data = std::move(pixels)};
+    return Hyprtoolkit::SPixelBuffer{.size = BOX.size(), .data = std::move(pixels)};
 }
 
 SP<IRendererTexture> CWaylandScreencopyFrame::texture(eImageFitMode fitMode) {
