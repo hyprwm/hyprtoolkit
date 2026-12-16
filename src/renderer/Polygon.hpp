@@ -15,6 +15,7 @@ namespace Hyprtoolkit {
         static CPolygon rangle();
         static CPolygon langle();
         static CPolygon dropdown();
+        static CPolygon dropdownRight();
 
       private:
         std::vector<Hyprutils::Math::Vector2D> m_points;

@@ -11,6 +11,9 @@
 #include <hyprtoolkit/system/Icons.hpp>
 
 #include "../core/InternalBackend.hpp"
+#include "../element/Element.hpp"
+#include "../element/checkbox/Checkbox.hpp"
+#include "../element/combobox/Combobox.hpp"
 
 #include <algorithm>
 
@@ -21,6 +24,7 @@ constexpr float     ROW_HEIGHT       = 28.F;
 constexpr float     ROW_PAD          = 6.F;
 constexpr float     ROW_GAP          = 8.F;
 constexpr float     ICON_SIZE        = 16.F;
+constexpr float     ARROW_SIZE       = 12.F;
 constexpr float     SEPARATOR_HEIGHT = 9.F;
 constexpr float     LIST_PAD         = 4.F;
 
@@ -42,6 +46,11 @@ static bool hasIcon(const SOption& option) {
     return option.icon && option.icon->exists();
 }
 
+// a checkbox takes the icon's place
+static bool hasIconSlot(const SOption& option) {
+    return option.checked.has_value() || hasIcon(option);
+}
+
 static SP<IElement> makeIcon(const SOption& option) {
     const auto SIZE = CDynamicSize{CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {ICON_SIZE, ICON_SIZE}};
 
@@ -52,8 +61,16 @@ static SP<IElement> makeIcon(const SOption& option) {
     return CImageBuilder::begin()->icon(option.icon)->size(CDynamicSize{SIZE})->commence();
 }
 
+static SP<IElement> makeSubmenuArrow() {
+    return CDropdownHandleElement::create(SDropdownHandleData{
+        .size  = {CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {ARROW_SIZE, ARROW_SIZE}},
+        .color = [] { return g_palette->m_colors.text; },
+        .right = true,
+    });
+}
+
 COptionList::COptionList(SOptionListData&& data) : m_data(std::move(data)) {
-    const bool HAS_ICONS = std::ranges::any_of(m_data.options, hasIcon);
+    const bool HAS_ICONS = std::ranges::any_of(m_data.options, hasIconSlot);
 
     const auto BACKGROUND = CRectangleBuilder::begin()
                                 ->color([] { return g_palette->m_colors.background; })
@@ -78,6 +95,15 @@ COptionList::COptionList(SOptionListData&& data) : m_data(std::move(data)) {
     m_element = BACKGROUND;
 }
 
+SP<IElement> COptionList::makeCheckbox(const SOption& option) {
+    return CCheckboxElement::create(SCheckboxData{
+        .toggled      = option.checked.value_or(false),
+        .style        = option.checkStyle,
+        .size         = {CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {ICON_SIZE, ICON_SIZE}},
+        .interactable = false,
+    });
+}
+
 SP<IElement> COptionList::makeRow(size_t index, bool withIcon) {
     const auto& OPTION = m_data.options.at(index);
 
@@ -87,7 +113,7 @@ SP<IElement> COptionList::makeRow(size_t index, bool withIcon) {
     row->background = CRectangleBuilder::begin()
                           ->color([row = WP<SRow>{row}] {
                               const auto BASE = g_palette->m_colors.base;
-                              return row && row->hovered ? BASE.brighten(0.05F) : CHyprColor{BASE.asRGB(), 0.F};
+                              return row && (row->hovered || row->highlighted) ? BASE.brighten(0.05F) : CHyprColor{BASE.asRGB(), 0.F};
                           })
                           ->rounding(g_palette->m_vars.smallRounding)
                           ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, ROW_HEIGHT}})
@@ -97,20 +123,30 @@ SP<IElement> COptionList::makeRow(size_t index, bool withIcon) {
     CONTENT->setMargin(ROW_PAD);
 
     if (withIcon)
-        CONTENT->addChild(makeIcon(OPTION));
+        CONTENT->addChild(OPTION.checked.has_value() ? makeCheckbox(OPTION) : makeIcon(OPTION));
 
-    CONTENT->addChild(CTextBuilder::begin()->text(std::string{OPTION.name})->markup(m_data.markup)->color([] { return g_palette->m_colors.text; })->commence());
+    const auto TEXT = CTextBuilder::begin()->text(std::string{OPTION.name})->markup(m_data.markup)->color([] { return g_palette->m_colors.text; })->commence();
+    CONTENT->addChild(TEXT);
+
+    if (OPTION.submenu) {
+        // pushes the arrow to the right
+        TEXT->setGrow(true);
+        CONTENT->addChild(makeSubmenuArrow());
+    }
 
     row->background->addChild(CONTENT);
     row->background->setReceivesMouse(true);
 
     // the popup can outlive the rows by a bit, while it's closing
-    row->background->setMouseEnter([row = WP<SRow>{row}](const Vector2D&) {
+    row->background->setMouseEnter([this, row = WP<SRow>{row}](const Vector2D&) {
         if (!row)
             return;
 
         row->hovered = true;
         row->background->refreshColors();
+
+        if (m_data.onHovered)
+            m_data.onHovered(row->index);
     });
 
     row->background->setMouseLeave([row = WP<SRow>{row}] {
@@ -156,4 +192,28 @@ size_t COptionList::rows() const {
 Vector2D COptionList::size() const {
     const auto SIZE = m_layout->measure();
     return {std::max(SIZE.x, sc<double>(m_data.minWidth)), std::min(SIZE.y, sc<double>(m_data.maxHeight))};
+}
+
+SP<COptionList::SRow> COptionList::rowFor(size_t index) const {
+    const auto IT = std::ranges::find_if(m_rows, [index](const auto& row) { return row->index == index; });
+    return IT == m_rows.end() ? nullptr : *IT;
+}
+
+std::optional<CBox> COptionList::optionBox(size_t index) const {
+    const auto ROW = rowFor(index);
+    if (!ROW)
+        return std::nullopt;
+
+    return ROW->background->impl->position.copy().expand(LIST_PAD);
+}
+
+void COptionList::highlight(std::optional<size_t> index) {
+    for (const auto& row : m_rows) {
+        const bool HIGHLIGHTED = row->index == index;
+        if (row->highlighted == HIGHLIGHTED)
+            continue;
+
+        row->highlighted = HIGHLIGHTED;
+        row->background->refreshColors();
+    }
 }
