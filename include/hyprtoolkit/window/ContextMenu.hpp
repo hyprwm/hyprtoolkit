@@ -23,6 +23,7 @@ namespace Hyprtoolkit {
     struct SWindowCreationData;
 
     using contextMenuActivatedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>)>;
+    using contextMenuSelectedFn  = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>, size_t)>;
 
     class CContextMenuItemBuilder {
       public:
@@ -40,8 +41,14 @@ namespace Hyprtoolkit {
         // opens these to the side, on hover or a click, instead of activating
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> submenu(std::vector<Hyprutils::Memory::CSharedPointer<CContextMenuItem>>&&);
 
+        // a submenu to pick one of these from, with a check at the picked one. Replaces submenu()
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> options(std::vector<std::string>&&, size_t selected);
+
         // once the menu is closed
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
+
+        // once the menu is closed, with the index of the picked option
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onSelected(contextMenuSelectedFn&&);
 
         // null without a name
         Hyprutils::Memory::CSharedPointer<CContextMenuItem> commence();
@@ -63,8 +70,13 @@ namespace Hyprtoolkit {
         // false if not checkable
         bool checked() const;
 
+        // the picked option, 0 without options
+        size_t selected() const;
+
         HT_HIDDEN : CContextMenuItem(const SContextMenuItemData& data);
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> create(const SContextMenuItemData& data);
+
+        void                                                       select(size_t index);
 
         Hyprutils::Memory::CWeakPointer<CContextMenuItem>          m_self;
         Hyprutils::Memory::CUniquePointer<SContextMenuItemData>    m_data;

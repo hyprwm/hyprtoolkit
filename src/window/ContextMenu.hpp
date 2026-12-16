@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/element/Checkbox.hpp>
 #include <hyprtoolkit/window/ContextMenu.hpp>
 
 #include "../helpers/Memory.hpp"
@@ -19,8 +20,14 @@ namespace Hyprtoolkit {
 
         // set: checkable
         std::optional<bool>               checked;
+        eCheckboxStyle                    checkStyle = HT_CHECKBOX_STYLE_CHECKMARK;
 
         std::vector<SP<CContextMenuItem>> submenu;
+
+        // made into a submenu of checkable items on commence()
+        std::vector<std::string> options;
+        size_t                   selected = 0;
+        contextMenuSelectedFn    onSelected;
     };
 
     struct SContextMenuData {

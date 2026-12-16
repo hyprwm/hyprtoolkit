@@ -46,8 +46,19 @@ SP<CContextMenuItemBuilder> CContextMenuItemBuilder::submenu(std::vector<SP<CCon
     return m_self.lock();
 }
 
+SP<CContextMenuItemBuilder> CContextMenuItemBuilder::options(std::vector<std::string>&& x, size_t selected) {
+    m_data->options  = std::move(x);
+    m_data->selected = selected;
+    return m_self.lock();
+}
+
 SP<CContextMenuItemBuilder> CContextMenuItemBuilder::onActivated(contextMenuActivatedFn&& x) {
     m_data->onActivated = std::move(x);
+    return m_self.lock();
+}
+
+SP<CContextMenuItemBuilder> CContextMenuItemBuilder::onSelected(contextMenuSelectedFn&& x) {
+    m_data->onSelected = std::move(x);
     return m_self.lock();
 }
 
@@ -57,7 +68,28 @@ SP<CContextMenuItem> CContextMenuItemBuilder::commence() {
         return nullptr;
     }
 
-    return CContextMenuItem::create(*m_data);
+    const auto ITEM = CContextMenuItem::create(*m_data);
+
+    if (m_data->options.empty())
+        return ITEM;
+
+    ITEM->m_data->selected = std::min(m_data->selected, m_data->options.size() - 1);
+    ITEM->m_data->submenu.clear();
+
+    for (size_t i = 0; i < m_data->options.size(); ++i) {
+        ITEM->m_data->submenu.emplace_back(CContextMenuItem::create(SContextMenuItemData{
+            .name = m_data->options.at(i),
+            .onActivated =
+                [parent = WP<CContextMenuItem>{ITEM}, i](SP<CContextMenuItem>) {
+                    if (parent)
+                        parent->select(i);
+                },
+            .checked    = i == ITEM->m_data->selected,
+            .checkStyle = HT_CHECKBOX_STYLE_RADIO,
+        }));
+    }
+
+    return ITEM;
 }
 
 CContextMenuItem::CContextMenuItem(const SContextMenuItemData& data) : m_data(makeUnique<SContextMenuItemData>(data)) {
@@ -78,6 +110,22 @@ SP<CContextMenuItem> CContextMenuItem::separator() {
 
 bool CContextMenuItem::checked() const {
     return m_data->checked.value_or(false);
+}
+
+size_t CContextMenuItem::selected() const {
+    return m_data->selected;
+}
+
+void CContextMenuItem::select(size_t index) {
+    m_data->selected = index;
+
+    // activating the option flipped its check, the others' stay as they were
+    for (size_t i = 0; i < m_data->submenu.size(); ++i) {
+        m_data->submenu.at(i)->m_data->checked = i == index;
+    }
+
+    if (m_data->onSelected)
+        m_data->onSelected(m_self.lock(), index);
 }
 
 SP<CContextMenuBuilder> CContextMenuBuilder::begin() {
@@ -140,11 +188,12 @@ void CContextMenu::buildContent() {
 
     for (const auto& item : m_impl->data.items) {
         options.emplace_back(SOption{
-            .name      = item->m_data->name,
-            .icon      = item->m_data->icon,
-            .separator = item->m_data->separator,
-            .checked   = item->m_data->checked,
-            .submenu   = !item->m_data->submenu.empty(),
+            .name       = item->m_data->name,
+            .icon       = item->m_data->icon,
+            .separator  = item->m_data->separator,
+            .checked    = item->m_data->checked,
+            .checkStyle = item->m_data->checkStyle,
+            .submenu    = !item->m_data->submenu.empty(),
         });
     }
 
