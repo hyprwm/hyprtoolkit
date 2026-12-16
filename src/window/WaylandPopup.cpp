@@ -13,6 +13,8 @@
 
 #include "../Macros.hpp"
 
+#include <ranges>
+
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
 
@@ -137,6 +139,9 @@ void CWaylandPopup::close() {
     if (!m_open)
         return;
 
+    // only the topmost popup can be destroyed
+    closePopups();
+
     m_open = false;
 
     m_waylandState.frameCallback.reset();
@@ -154,8 +159,23 @@ void CWaylandPopup::close() {
     m_events.popupClosed.emit();
 }
 
-SP<IWindow> CWaylandPopup::openPopup(const SWindowCreationData& data) {
-    // nested popups (popup-on-popup) are not implemented
-    g_logger->log(HT_LOG_WARNING, "CWaylandPopup::openPopup: nested popups are not supported");
-    return nullptr;
+void CWaylandPopup::closePopups() {
+    // close() erases from m_popups, and can drop the last ref. Newest first, they're on top
+    const auto popups = m_popups;
+    for (const auto& p : popups | std::views::reverse) {
+        if (const auto popup = p.lock())
+            popup->close();
+    }
+}
+
+bool CWaylandPopup::blockedByPopups() const {
+    return false;
+}
+
+void CWaylandPopup::mouseButton(const Input::eMouseButton button, bool state) {
+    // a click on us is outside of them
+    if (state)
+        closePopups();
+
+    IWaylandWindow::mouseButton(button, state);
 }

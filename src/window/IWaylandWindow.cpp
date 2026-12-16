@@ -274,8 +274,28 @@ void IWaylandWindow::releaseWayland() {
     m_waylandState = {};
 }
 
+SP<IWaylandWindow> IWaylandWindow::windowForSurf(wl_proxy* proxy) {
+    if (m_waylandState.surface && m_waylandState.surface->resource() == proxy)
+        return reinterpretPointerCast<IWaylandWindow>(m_self.lock());
+
+    for (const auto& p : m_popups) {
+        const auto popup = reinterpretPointerCast<IWaylandWindow>(p.lock());
+        if (!popup)
+            continue;
+
+        if (const auto w = popup->windowForSurf(proxy))
+            return w;
+    }
+
+    return nullptr;
+}
+
+bool IWaylandWindow::blockedByPopups() const {
+    return !m_popups.empty();
+}
+
 void IWaylandWindow::mouseButton(const Input::eMouseButton button, bool state) {
-    if (m_popups.empty() || !state || m_ignoreNextButtonEvent) {
+    if (!blockedByPopups() || !state || m_ignoreNextButtonEvent) {
         m_ignoreNextButtonEvent = false;
         IToolkitWindow::mouseButton(button, state);
         return;
@@ -294,14 +314,14 @@ void IWaylandWindow::mouseButton(const Input::eMouseButton button, bool state) {
 }
 
 void IWaylandWindow::mouseMove(const Hyprutils::Math::Vector2D& local) {
-    if (!m_popups.empty())
+    if (blockedByPopups())
         return;
 
     IToolkitWindow::mouseMove(local);
 }
 
 void IWaylandWindow::mouseAxis(const Input::SAxisEvent& e) {
-    if (!m_popups.empty())
+    if (blockedByPopups())
         return;
 
     IToolkitWindow::mouseAxis(e);
