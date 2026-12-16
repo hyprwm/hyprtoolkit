@@ -33,6 +33,9 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> name(std::string&&);
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
 
+        // a check on the left, flipped on activation, before onActivated
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> checkable(bool checked);
+
         // once the menu is closed
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
 
@@ -52,6 +55,9 @@ namespace Hyprtoolkit {
 
         // a line between groups of items
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> separator();
+
+        // false if not checkable
+        bool checked() const;
 
         HT_HIDDEN : CContextMenuItem(const SContextMenuItemData& data);
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> create(const SContextMenuItemData& data);

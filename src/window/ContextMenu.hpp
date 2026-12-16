@@ -5,6 +5,8 @@
 #include "../helpers/Memory.hpp"
 #include "../helpers/Signal.hpp"
 
+#include <optional>
+
 namespace Hyprtoolkit {
     class COptionList;
 
@@ -13,6 +15,9 @@ namespace Hyprtoolkit {
         SP<ISystemIconDescription> icon;
         contextMenuActivatedFn     onActivated;
         bool                       separator = false;
+
+        // set: checkable
+        std::optional<bool> checked;
     };
 
     struct SContextMenuData {
