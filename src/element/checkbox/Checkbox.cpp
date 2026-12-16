@@ -236,7 +236,7 @@ std::optional<Vector2D> CCheckboxElement::maximumSize(const Hyprutils::Math::Vec
 }
 
 bool CCheckboxElement::acceptsMouseInput() {
-    return true;
+    return m_impl->data.interactable;
 }
 
 ePointerShape CCheckboxElement::pointerShape() {

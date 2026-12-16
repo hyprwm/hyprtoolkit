@@ -74,5 +74,6 @@ namespace Hyprtoolkit {
 
         friend class CCheckboxBuilder;
         friend class CRadioGroup;
+        friend class COptionList;
     };
 };

@@ -19,3 +19,24 @@ TEST(OptionList, sizeIsClamped) {
     EXPECT_EQ(LIST.rows(), 100);
     EXPECT_EQ(LIST.size(), Hyprutils::Math::Vector2D(500, 300));
 }
+
+// the checkbox, in the icon slot, and the submenu arrow take room next to the name
+TEST(OptionList, checksAndArrowsWidenIt) {
+    Tests::Tricks::createBackendSupport();
+
+    const COptionList PLAIN{SOptionListData{.options = {SOption{.name = "Option"}}}};
+    const COptionList CHECKED{SOptionListData{.options = {SOption{.name = "Option", .checked = false}}}};
+    const COptionList SUBMENU{SOptionListData{.options = {SOption{.name = "Option", .submenu = true}}}};
+
+    EXPECT_GT(CHECKED.size().x, PLAIN.size().x);
+    EXPECT_GT(SUBMENU.size().x, PLAIN.size().x);
+}
+
+TEST(OptionList, separatorsHaveNoBox) {
+    Tests::Tricks::createBackendSupport();
+
+    const COptionList LIST{SOptionListData{.options = {SOption{.name = "Option"}, SOption{.separator = true}}}};
+
+    EXPECT_TRUE(LIST.optionBox(0));
+    EXPECT_FALSE(LIST.optionBox(1));
+}

@@ -19,6 +19,9 @@ namespace Hyprtoolkit {
     struct SDropdownHandleData {
         CDynamicSize size  = {CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}};
         colorFn      color = [] { return CHyprColor{1.F, 0.F, 0.F}; };
+
+        // points right instead of down, e.g. at a submenu
+        bool right = false;
     };
 
     class CDropdownHandleElement : public IElement {
