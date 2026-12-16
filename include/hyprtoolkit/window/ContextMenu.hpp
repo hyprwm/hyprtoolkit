@@ -88,7 +88,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CContextMenuBuilder> rebuild();
 
         // at pos in parent, logical. Call it from an input handler, the popup grabs input with its serial.
-        // Replaces one that's open. Does nothing on embedded surfaces, or on a popup
+        // Replaces one that's open. Does nothing on embedded surfaces
         void open(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, const Hyprutils::Math::Vector2D& pos);
         void close();
         bool isOpen() const;

@@ -440,6 +440,18 @@ static void reloadRecurse(SP<IElement> el) {
     }
 }
 
+// with its popups, nested ones too
+static void reloadWindow(SP<IWaylandWindow> w) {
+    reloadRecurse(w->m_rootElement);
+
+    for (const auto& p : w->m_popups) {
+        if (!p)
+            continue;
+
+        reloadWindow(reinterpretPointerCast<IWaylandWindow>(p.lock()));
+    }
+}
+
 void CBackend::reloadTheme() {
     if (g_palette->m_isConfig)
         g_palette = CPalette::palette();
@@ -448,28 +460,14 @@ void CBackend::reloadTheme() {
         if (!w)
             continue;
 
-        reloadRecurse(w->m_rootElement);
-
-        for (const auto& p : w->m_popups) {
-            if (!p)
-                continue;
-
-            reloadRecurse(p->m_rootElement);
-        }
+        reloadWindow(w.lock());
     }
 
     for (const auto& w : g_waylandPlatform->m_layers) {
         if (!w)
             continue;
 
-        reloadRecurse(w->m_rootElement);
-
-        for (const auto& p : w->m_popups) {
-            if (!p)
-                continue;
-
-            reloadRecurse(p->m_rootElement);
-        }
+        reloadWindow(w.lock());
     }
 
     m_events.paletteChanged.emit();
