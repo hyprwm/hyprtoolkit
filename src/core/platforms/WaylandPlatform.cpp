@@ -272,28 +272,19 @@ bool CWaylandPlatform::dispatchEvents() {
 
 SP<IWaylandWindow> CWaylandPlatform::windowForSurf(wl_proxy* proxy) {
     for (const auto& w : m_windows) {
-        if (w->m_waylandState.surface && w->m_waylandState.surface->resource() == proxy)
-            return w.lock();
+        if (!w)
+            continue;
 
-        for (const auto& p : w->m_popups) {
-            if (!p)
-                continue;
-            auto pp = reinterpretPointerCast<CWaylandWindow>(p.lock());
-            if (pp->m_waylandState.surface && pp->m_waylandState.surface->resource() == proxy)
-                return pp;
-        }
+        if (const auto found = w->windowForSurf(proxy))
+            return found;
     }
-    for (const auto& w : m_layers) {
-        if (w->m_waylandState.surface && w->m_waylandState.surface->resource() == proxy)
-            return w.lock();
 
-        for (const auto& p : w->m_popups) {
-            if (!p)
-                continue;
-            auto pp = reinterpretPointerCast<CWaylandWindow>(p.lock());
-            if (pp->m_waylandState.surface && pp->m_waylandState.surface->resource() == proxy)
-                return pp;
-        }
+    for (const auto& w : m_layers) {
+        if (!w)
+            continue;
+
+        if (const auto found = w->windowForSurf(proxy))
+            return found;
     }
 
     if (m_sessionLockState) {
@@ -742,7 +733,7 @@ void CWaylandPlatform::setClipboard(std::vector<SClipboardOffer>&& offers) {
     m_waylandState.currentSource->setSend([this](CCWlDataSource*, const char* mime, int32_t fd) {
         const Hyprutils::OS::CFileDescriptor FD{fd};
 
-        const auto OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
+        const auto                           OFFER = std::ranges::find(m_waylandState.currentSourceOffers, std::string_view{mime}, &SClipboardOffer::mimeType);
         if (OFFER == m_waylandState.currentSourceOffers.end())
             return;
 

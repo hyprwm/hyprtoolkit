@@ -44,3 +44,11 @@ CPolygon CPolygon::dropdown() {
         {0.5F, 0.7F},
     }};
 }
+
+CPolygon CPolygon::dropdownRight() {
+    return CPolygon{std::vector<Vector2D>{
+        {0.3F, 0.1F},
+        {0.3F, 0.9F},
+        {0.7F, 0.5F},
+    }};
+}

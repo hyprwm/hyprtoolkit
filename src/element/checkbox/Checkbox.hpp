@@ -45,6 +45,9 @@ namespace Hyprtoolkit {
         eCheckboxStyle                                                                 style   = HT_CHECKBOX_STYLE_CHECKMARK;
         std::function<void(Hyprutils::Memory::CSharedPointer<CCheckboxElement>, bool)> onToggled;
         CDynamicSize                                                                   size{CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {}};
+
+        // false: only shows a state, clicks go to what's under it
+        bool interactable = true;
     };
 
     struct SCheckboxImpl {

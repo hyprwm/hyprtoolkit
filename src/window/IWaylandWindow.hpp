@@ -60,9 +60,15 @@ namespace Hyprtoolkit {
         virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
         void                              releaseWayland();
 
-        std::vector<WP<IWindow>>          m_popups;
+        // this, or one of its popups, nested ones too
+        SP<IWaylandWindow>       windowForSurf(wl_proxy* proxy);
+
+        std::vector<WP<IWindow>> m_popups;
 
       protected:
+        // with one open, input only closes popups
+        virtual bool blockedByPopups() const;
+
         virtual void onCallback();
         virtual void onScaleUpdate();
         virtual void configure(const Hyprutils::Math::Vector2D& size, uint32_t serial);

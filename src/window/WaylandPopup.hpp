@@ -12,11 +12,18 @@ namespace Hyprtoolkit {
         CWaylandPopup(const SWindowCreationData& data, SP<IWaylandWindow> parent);
         virtual ~CWaylandPopup();
 
-        virtual void                                       close();
-        virtual void                                       open();
-        virtual Hyprutils::Memory::CSharedPointer<IWindow> openPopup(const SWindowCreationData& data);
+        virtual void close();
+        virtual void open();
+
+        virtual void mouseButton(const Input::eMouseButton button, bool state);
+
+      protected:
+        // unlike other windows, a popup keeps working with its own popups open, e.g. a menu with a submenu
+        virtual bool blockedByPopups() const;
 
       private:
+        void                closePopups();
+
         WP<IWaylandWindow>  m_parent;
         SWindowCreationData m_creationData;
 

@@ -20,8 +20,10 @@ namespace Hyprtoolkit {
     struct SContextMenuItemData;
     struct SContextMenuData;
     struct SContextMenuImpl;
+    struct SWindowCreationData;
 
     using contextMenuActivatedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>)>;
+    using contextMenuSelectedFn  = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>, size_t)>;
 
     class CContextMenuItemBuilder {
       public:
@@ -33,8 +35,23 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> name(std::string&&);
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
 
+        // a check on the left, flipped on activation, before onActivated
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> checkable(bool checked);
+
+        // opens these to the side, on hover or a click, instead of activating
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> submenu(std::vector<Hyprutils::Memory::CSharedPointer<CContextMenuItem>>&&);
+
+        // a submenu to pick one of these from, with a check at the picked one. Replaces submenu()
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> options(std::vector<std::string>&&, size_t selected);
+
+        // like options(), but any number can be picked, each with a checkbox. Toggling one keeps the menu open
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> multiOptions(std::vector<std::string>&&, std::vector<size_t>&& selected);
+
         // once the menu is closed
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
+
+        // once the menu is closed, with the index of the picked option. For multiOptions(), right away, with the toggled one
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onSelected(contextMenuSelectedFn&&);
 
         // null without a name
         Hyprutils::Memory::CSharedPointer<CContextMenuItem> commence();
@@ -53,8 +70,19 @@ namespace Hyprtoolkit {
         // a line between groups of items
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> separator();
 
+        // false if not checkable
+        bool checked() const;
+
+        // the picked option of options(), 0 without them
+        size_t selected() const;
+
+        // all of the picked options
+        std::vector<size_t> selectedOptions() const;
+
         HT_HIDDEN : CContextMenuItem(const SContextMenuItemData& data);
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> create(const SContextMenuItemData& data);
+
+        void                                                       select(size_t index);
 
         Hyprutils::Memory::CWeakPointer<CContextMenuItem>          m_self;
         Hyprutils::Memory::CUniquePointer<SContextMenuItemData>    m_data;
@@ -88,7 +116,7 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CContextMenuBuilder> rebuild();
 
         // at pos in parent, logical. Call it from an input handler, the popup grabs input with its serial.
-        // Replaces one that's open. Does nothing on embedded surfaces, or on a popup
+        // Replaces one that's open. Does nothing on embedded surfaces
         void open(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, const Hyprutils::Math::Vector2D& pos);
         void close();
         bool isOpen() const;
@@ -103,7 +131,14 @@ namespace Hyprtoolkit {
 
         void                                                   replaceData(const SContextMenuData& data);
         void                                                   buildContent();
+        void                                                   openPopup(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, SWindowCreationData data);
         void                                                   activate(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
+        void                                                   showChecked(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
+        void                                                   hover(size_t index);
+        void                                                   openSubmenu(size_t index);
+        void                                                   closeSubmenu();
+        void                                                   cancelPendingSubmenu();
+        Hyprutils::Memory::CSharedPointer<CContextMenu>        root();
 
         Hyprutils::Memory::CUniquePointer<SContextMenuImpl>    m_impl;
     };

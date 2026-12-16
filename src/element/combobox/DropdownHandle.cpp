@@ -18,7 +18,7 @@ SP<CDropdownHandleElement> CDropdownHandleElement::create(const SDropdownHandleD
     return p;
 }
 
-CDropdownHandleElement::CDropdownHandleElement(const SDropdownHandleData& data) : IElement(), m_data(data), m_poly(CPolygon::dropdown()) {
+CDropdownHandleElement::CDropdownHandleElement(const SDropdownHandleData& data) : IElement(), m_data(data), m_poly(data.right ? CPolygon::dropdownRight() : CPolygon::dropdown()) {
     ;
 }
 

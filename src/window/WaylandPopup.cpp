@@ -13,6 +13,8 @@
 
 #include "../Macros.hpp"
 
+#include <ranges>
+
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
 
@@ -60,10 +62,12 @@ void CWaylandPopup::open() {
     uint32_t constraints = XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X;
 
     if (m_creationData.anchorBox) {
-        const auto& BOX = *m_creationData.anchorBox;
+        const auto& BOX  = *m_creationData.anchorBox;
+        const bool  SIDE = m_creationData.placement == POPUP_PLACEMENT_SIDE;
+
         m_wlPopupState.xdgPositioner->sendSetAnchorRect(BOX.x, BOX.y, std::max(1.0, BOX.w), std::max(1.0, BOX.h));
-        m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
-        constraints |= XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
+        m_wlPopupState.xdgPositioner->sendSetAnchor(SIDE ? XDG_POSITIONER_ANCHOR_TOP_RIGHT : XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+        constraints |= SIDE ? XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X : XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
     } else {
         m_wlPopupState.xdgPositioner->sendSetAnchorRect(m_creationData.pos.x, m_creationData.pos.y, 1, 1);
         m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_TOP_LEFT);
@@ -137,6 +141,9 @@ void CWaylandPopup::close() {
     if (!m_open)
         return;
 
+    // only the topmost popup can be destroyed
+    closePopups();
+
     m_open = false;
 
     m_waylandState.frameCallback.reset();
@@ -154,8 +161,23 @@ void CWaylandPopup::close() {
     m_events.popupClosed.emit();
 }
 
-SP<IWindow> CWaylandPopup::openPopup(const SWindowCreationData& data) {
-    // nested popups (popup-on-popup) are not implemented
-    g_logger->log(HT_LOG_WARNING, "CWaylandPopup::openPopup: nested popups are not supported");
-    return nullptr;
+void CWaylandPopup::closePopups() {
+    // close() erases from m_popups, and can drop the last ref. Newest first, they're on top
+    const auto popups = m_popups;
+    for (const auto& p : popups | std::views::reverse) {
+        if (const auto popup = p.lock())
+            popup->close();
+    }
+}
+
+bool CWaylandPopup::blockedByPopups() const {
+    return false;
+}
+
+void CWaylandPopup::mouseButton(const Input::eMouseButton button, bool state) {
+    // a click on us is outside of them
+    if (state)
+        closePopups();
+
+    IWaylandWindow::mouseButton(button, state);
 }
