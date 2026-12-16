@@ -115,6 +115,29 @@ static void openContextMenu() {
                               contextMenuItem("Zoom in", "zoom-in"),
                               contextMenuItem("Zoom out", "zoom-out"),
                               CContextMenuItem::separator(),
+                              CContextMenuItemBuilder::begin()
+                                  ->name("Wrap lines")
+                                  ->checkable(true)
+                                  ->onActivated([](SP<CContextMenuItem> self) { std::println("Context menu: wrap lines {}", self->checked()); })
+                                  ->commence(),
+                              CContextMenuItemBuilder::begin()
+                                  ->name("Theme")
+                                  ->options({"Light", "Dark", "System"}, 2)
+                                  ->onSelected([](SP<CContextMenuItem>, size_t index) { std::println("Context menu: theme {}", index); })
+                                  ->commence(),
+                              CContextMenuItemBuilder::begin()
+                                  ->name("Style")
+                                  ->multiOptions({"Bold", "Italic", "Underline"}, {0})
+                                  ->onSelected([](SP<CContextMenuItem> self, size_t) { std::println("Context menu: style {}", self->selectedOptions()); })
+                                  ->commence(),
+                              CContextMenuItemBuilder::begin()
+                                  ->name("More")
+                                  ->submenu({
+                                      contextMenuItem("Select all", "edit-select-all"),
+                                      CContextMenuItemBuilder::begin()->name("Even more")->submenu({contextMenuItem("Deep down")})->commence(),
+                                  })
+                                  ->commence(),
+                              CContextMenuItem::separator(),
                               contextMenuItem("No icon here"),
                           })
                           ->commence();
