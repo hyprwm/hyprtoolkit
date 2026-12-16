@@ -51,33 +51,59 @@ CGLTexture::~CGLTexture() {
 }
 
 void CGLTexture::upload() {
-    const cairo_status_t SURFACESTATUS = (cairo_status_t)m_resource->m_asset.cairoSurface->status();
-    const auto           CAIROFORMAT   = cairo_image_surface_get_format(m_resource->m_asset.cairoSurface->cairo());
-    const GLint          glIFormat     = CAIROFORMAT == CAIRO_FORMAT_RGB96F ? GL_RGB32F : GL_RGBA;
-    const GLint          glFormat      = CAIROFORMAT == CAIRO_FORMAT_RGB96F ? GL_RGB : GL_RGBA;
-    const GLint          glType        = CAIROFORMAT == CAIRO_FORMAT_RGB96F ? GL_FLOAT : GL_UNSIGNED_BYTE;
+    const auto BUFFER = m_resource->m_asset.buffer;
 
-    allocate();
+    m_resource.reset();
 
-    if (SURFACESTATUS != CAIRO_STATUS_SUCCESS) {
-        g_logger->log(HT_LOG_ERROR, "Resource {} invalid: failed to load, renderer will ignore");
+    if (!BUFFER) {
+        g_logger->log(HT_LOG_ERROR, "Resource invalid: failed to load, renderer will ignore");
+        allocate();
         m_type = TEXTURE_INVALID;
         return;
     }
 
     m_type = TEXTURE_RGBA;
-    m_size = m_resource->m_asset.pixelSize;
 
-    GLCALL(glBindTexture(GL_TEXTURE_2D, m_texID));
-    GLCALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
-    GLCALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
-    if (CAIROFORMAT != CAIRO_FORMAT_RGB96F) {
-        GLCALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE));
-        GLCALL(glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED));
-    }
-    GLCALL(glTexImage2D(GL_TEXTURE_2D, 0, glIFormat, m_size.x, m_size.y, 0, glFormat, glType, m_resource->m_asset.cairoSurface->data()));
+    createFrom(*BUFFER);
+}
 
-    m_resource.reset();
+void CGLTexture::createFrom(Hyprgraphics::CPixelBuffer& buffer) {
+    m_size = buffer.size();
+
+    allocate();
+    bind();
+
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
+    GLCALL(glTexImage2D(m_target, 0, GL_RGBA, m_size.x, m_size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr));
+
+    uploadRegion(buffer, CBox{{}, m_size});
+}
+
+void CGLTexture::uploadRegion(Hyprgraphics::CPixelBuffer& buffer, const CRegion& region) {
+    constexpr size_t BYTES_PER_PIXEL = 4;
+
+    const auto       FORMAT    = buffer.format();
+    const bool       BGR_ORDER = FORMAT == Hyprgraphics::PIXEL_FORMAT_ARGB8888 || FORMAT == Hyprgraphics::PIXEL_FORMAT_XRGB8888;
+
+    bind();
+
+    // uploaded as RGBA, so swap the channels back for BGR, and ignore X
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_SWIZZLE_R, BGR_ORDER ? GL_BLUE : GL_RED));
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_SWIZZLE_B, BGR_ORDER ? GL_RED : GL_BLUE));
+    GLCALL(glTexParameteri(m_target, GL_TEXTURE_SWIZZLE_A, buffer.hasAlpha() ? GL_ALPHA : GL_ONE));
+
+    GLCALL(glPixelStorei(GL_UNPACK_ROW_LENGTH, buffer.stride() / BYTES_PER_PIXEL));
+
+    region.copy().intersect(CBox{{}, m_size}).forEachRect([&](const auto& rect) {
+        const auto DATA = buffer.data().data() + (rect.y1 * buffer.stride()) + (rect.x1 * BYTES_PER_PIXEL);
+        GLCALL(glTexSubImage2D(m_target, 0, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, GL_RGBA, GL_UNSIGNED_BYTE, DATA));
+    });
+
+    GLCALL(glPixelStorei(GL_UNPACK_ROW_LENGTH, 0));
+    GLCALL(glBindTexture(m_target, 0));
 }
 
 size_t CGLTexture::id() {

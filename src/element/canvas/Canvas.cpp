@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <utility>
+#include <cairo/cairo.h>
 
 #include "../../layout/Positioner.hpp"
 #include "../../renderer/Renderer.hpp"
@@ -46,38 +47,40 @@ bool CCanvasElement::updateSurface() {
     // same as what the renderer does, so that it's not resampled
     const auto SIZE = impl->position.copy().scale(SCALE).round().size();
 
-    if (m_impl->surface && m_impl->surface->size() == SIZE && m_impl->scale == SCALE)
+    if (m_impl->buffer && m_impl->buffer->size() == SIZE && m_impl->scale == SCALE)
         return true;
 
-    m_impl->surface.reset();
+    m_impl->buffer.reset();
     m_impl->tex.reset();
     m_impl->scale = SCALE;
 
     if (SIZE.x < 1 || SIZE.y < 1)
         return false;
 
-    auto surface = makeShared<CCairoSurface>(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, SIZE.x, SIZE.y));
-    if (surface->status() != CAIRO_STATUS_SUCCESS) {
-        g_logger->log(HT_LOG_ERROR, "Canvas: couldn't create a surface with a size of {}", SIZE);
+    auto buffer = CPixelBuffer::create(SIZE);
+    if (!buffer) {
+        g_logger->log(HT_LOG_ERROR, "Canvas: couldn't create a buffer with a size of {}: {}", SIZE, buffer.error());
         return false;
     }
 
-    m_impl->surface = surface;
+    m_impl->buffer  = *buffer;
     m_impl->pending = CBox{{}, SIZE};
     return true;
 }
 
 void CCanvasElement::drawPending() {
-    m_impl->pending.intersect(CBox{{}, m_impl->surface->size()});
+    m_impl->pending.intersect(CBox{{}, m_impl->buffer->size()});
 
     if (m_impl->pending.empty())
         return;
 
     const auto PENDING = std::exchange(m_impl->pending, {});
+    const auto SIZE    = m_impl->buffer->size();
+    const auto SURFACE = cairo_image_surface_create_for_data(m_impl->buffer->data().data(), CAIRO_FORMAT_ARGB32, SIZE.x, SIZE.y, m_impl->buffer->stride());
 
-    PENDING.forEachRect([this](const auto& rect) {
+    PENDING.forEachRect([this, SURFACE](const auto& rect) {
         const CBox REGION = {sc<double>(rect.x1), sc<double>(rect.y1), sc<double>(rect.x2 - rect.x1), sc<double>(rect.y2 - rect.y1)};
-        const auto CAIRO  = cairo_create(m_impl->surface->cairo());
+        const auto CAIRO  = cairo_create(SURFACE);
 
         cairo_rectangle(CAIRO, REGION.x, REGION.y, REGION.w, REGION.h);
         cairo_clip(CAIRO);
@@ -94,16 +97,17 @@ void CCanvasElement::drawPending() {
         cairo_destroy(CAIRO);
     });
 
-    cairo_surface_flush(m_impl->surface->cairo());
+    cairo_surface_flush(SURFACE);
+    cairo_surface_destroy(SURFACE);
 
     if (m_impl->tex) {
-        g_renderer->updateTexture(m_impl->tex, *m_impl->surface, PENDING);
+        g_renderer->updateTexture(m_impl->tex, *m_impl->buffer, PENDING);
         return;
     }
 
-    m_impl->tex = g_renderer->createTexture(*m_impl->surface);
+    m_impl->tex = g_renderer->createTexture(*m_impl->buffer);
     if (!m_impl->tex)
-        g_logger->log(HT_LOG_ERROR, "Canvas: couldn't create a texture with a size of {}", m_impl->surface->size());
+        g_logger->log(HT_LOG_ERROR, "Canvas: couldn't create a texture with a size of {}", SIZE);
 }
 
 void CCanvasElement::redraw() {
