@@ -2,7 +2,7 @@
 
 #include <hyprtoolkit/element/Canvas.hpp>
 
-#include <hyprgraphics/cairo/CairoSurface.hpp>
+#include <hyprgraphics/image/PixelBuffer.hpp>
 #include <hyprutils/math/Region.hpp>
 
 #include "../../helpers/Memory.hpp"
@@ -16,13 +16,13 @@ namespace Hyprtoolkit {
     };
 
     struct SCanvasImpl {
-        SCanvasData                     data;
+        SCanvasData                    data;
 
-        WP<CCanvasElement>              self;
+        WP<CCanvasElement>             self;
 
-        SP<Hyprgraphics::CCairoSurface> surface;
-        SP<IRendererTexture>            tex;
-        float                           scale = 1.F;
+        SP<Hyprgraphics::CPixelBuffer> buffer;
+        SP<IRendererTexture>           tex;
+        float                          scale = 1.F;
 
         // what has to be drawn, in pixels
         Hyprutils::Math::CRegion pending;

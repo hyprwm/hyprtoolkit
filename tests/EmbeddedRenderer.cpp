@@ -3,7 +3,6 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl32.h>
-#include <cairo/cairo.h>
 
 #include <hyprtoolkit/core/EmbeddedBackend.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
@@ -15,6 +14,7 @@
 #include <hyprtoolkit/element/Text.hpp>
 #include <hyprtoolkit/window/EmbeddedSurface.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
+#include <hyprgraphics/image/PixelBuffer.hpp>
 
 #include "window/EmbeddedSurface.hpp"
 
@@ -496,10 +496,16 @@ TEST_F(CEmbeddedRendererTest, roundingDoesNotLeakIntoPolygons) {
     }
 }
 
-static void fillCairo(cairo_t* cairo, const Hyprutils::Math::CBox& box, const CHyprColor& color) {
-    cairo_set_source_rgba(cairo, color.r, color.g, color.b, color.a);
-    cairo_rectangle(cairo, box.x, box.y, box.w, box.h);
-    cairo_fill(cairo);
+// opaque colors only, in the region
+static void fillPixels(Hyprgraphics::CPixelBuffer& buffer, const SCanvasDrawDetails& details, const Hyprutils::Math::CBox& box, const CHyprColor& color) {
+    const auto                   CLIPPED = box.intersection(details.region);
+    const std::array<uint8_t, 4> BGRA    = {sc<uint8_t>(color.b * 255), sc<uint8_t>(color.g * 255), sc<uint8_t>(color.r * 255), 255};
+
+    for (size_t y = CLIPPED.y; y < CLIPPED.y + CLIPPED.h; ++y) {
+        for (size_t x = CLIPPED.x; x < CLIPPED.x + CLIPPED.w; ++x) {
+            std::ranges::copy(BGRA, buffer.data().begin() + (y * buffer.stride()) + (x * 4));
+        }
+    }
 }
 
 TEST_F(CEmbeddedRendererTest, canvasIsDrawnAtTheScale) {
@@ -510,9 +516,9 @@ TEST_F(CEmbeddedRendererTest, canvasIsDrawnAtTheScale) {
     // 8 logical is 10 pixels, so the edge between them has to be sharp
     const auto PIXELS = renderPixels({40, 40}, SCALE, [](CSharedPointer<IElement> root) {
         root->addChild(CCanvasBuilder::begin()
-                           ->draw([](cairo_t* cairo, const Hyprutils::Math::CBox& region) {
-                               fillCairo(cairo, {0, 0, 40, 40}, {0.F, 0.F, 1.F, 1.F});
-                               fillCairo(cairo, {0, 0, 8, 8}, {1.F, 0.F, 0.F, 1.F});
+                           ->draw([](Hyprgraphics::CPixelBuffer& buffer, const SCanvasDrawDetails& details) {
+                               fillPixels(buffer, details, {0, 0, 40 * details.scale, 40 * details.scale}, {0.F, 0.F, 1.F, 1.F});
+                               fillPixels(buffer, details, {0, 0, 8 * details.scale, 8 * details.scale}, {1.F, 0.F, 0.F, 1.F});
                            })
                            ->commence());
     });
@@ -536,9 +542,9 @@ TEST_F(CEmbeddedRendererTest, canvasOnlyRedrawsTheRegion) {
     std::vector<CBox> regions;
 
     auto              canvas = CCanvasBuilder::begin()
-                                   ->draw([&](cairo_t* cairo, const CBox& region) {
-                          regions.emplace_back(region);
-                          fillCairo(cairo, {0, 0, 64, 64}, color);
+                                   ->draw([&](Hyprgraphics::CPixelBuffer& buffer, const SCanvasDrawDetails& details) {
+                          regions.emplace_back(details.region);
+                          fillPixels(buffer, details, {0, 0, 64, 64}, color);
                                    })
                                    ->commence();
 

@@ -5,7 +5,9 @@
 
 #include <hyprutils/memory/UniquePtr.hpp>
 
-typedef struct _cairo cairo_t;
+namespace Hyprgraphics {
+    class CPixelBuffer;
+}
 
 namespace Hyprtoolkit {
 
@@ -13,12 +15,19 @@ namespace Hyprtoolkit {
     struct SCanvasImpl;
     class CCanvasElement;
 
+    struct SCanvasDrawDetails {
+        // in pixels, relative to the canvas. It was cleared to transparent, and only it is uploaded, so draw inside of it.
+        Hyprutils::Math::CBox region;
+
+        // of the window, pixels = logical * scale
+        float scale = 1.F;
+    };
+
     /*
-        Draws a region of the canvas. Both the context and the region are in logical coordinates, relative to the canvas.
-        What's in the region was cleared, and the context is clipped to it.
+        Draws a region of the canvas into its pixels: premultiplied ARGB8888, at the scale of the window.
         Don't change the element from here.
     */
-    using canvasDrawFn = std::function<void(cairo_t* cairo, const Hyprutils::Math::CBox& region)>;
+    using canvasDrawFn = std::function<void(Hyprgraphics::CPixelBuffer& buffer, const SCanvasDrawDetails& details)>;
 
     class CCanvasBuilder {
       public:
@@ -40,7 +49,7 @@ namespace Hyprtoolkit {
         friend class CCanvasElement;
     };
 
-    // drawn on the cpu with cairo, at the scale of the window
+    // drawn on the cpu, at the scale of the window
     class CCanvasElement : public IElement {
       public:
         virtual ~CCanvasElement() = default;
