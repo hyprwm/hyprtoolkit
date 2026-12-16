@@ -11,6 +11,8 @@
 #include "../core/BackendContext.hpp"
 #include "../core/InternalBackend.hpp"
 
+#include <algorithm>
+
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
 
@@ -49,6 +51,13 @@ SP<CContextMenuItemBuilder> CContextMenuItemBuilder::submenu(std::vector<SP<CCon
 SP<CContextMenuItemBuilder> CContextMenuItemBuilder::options(std::vector<std::string>&& x, size_t selected) {
     m_data->options  = std::move(x);
     m_data->selected = selected;
+    m_data->multiSelected.reset();
+    return m_self.lock();
+}
+
+SP<CContextMenuItemBuilder> CContextMenuItemBuilder::multiOptions(std::vector<std::string>&& x, std::vector<size_t>&& selected) {
+    m_data->options       = std::move(x);
+    m_data->multiSelected = std::move(selected);
     return m_self.lock();
 }
 
@@ -73,6 +82,8 @@ SP<CContextMenuItem> CContextMenuItemBuilder::commence() {
     if (m_data->options.empty())
         return ITEM;
 
+    const bool MULTI = m_data->multiSelected.has_value();
+
     ITEM->m_data->selected = std::min(m_data->selected, m_data->options.size() - 1);
     ITEM->m_data->submenu.clear();
 
@@ -84,8 +95,9 @@ SP<CContextMenuItem> CContextMenuItemBuilder::commence() {
                     if (parent)
                         parent->select(i);
                 },
-            .checked    = i == ITEM->m_data->selected,
-            .checkStyle = HT_CHECKBOX_STYLE_RADIO,
+            .checked       = MULTI ? std::ranges::contains(*m_data->multiSelected, i) : i == ITEM->m_data->selected,
+            .checkStyle    = MULTI ? HT_CHECKBOX_STYLE_CHECKMARK : HT_CHECKBOX_STYLE_RADIO,
+            .keepsMenuOpen = MULTI,
         }));
     }
 
@@ -116,12 +128,25 @@ size_t CContextMenuItem::selected() const {
     return m_data->selected;
 }
 
-void CContextMenuItem::select(size_t index) {
-    m_data->selected = index;
+std::vector<size_t> CContextMenuItem::selectedOptions() const {
+    std::vector<size_t> picked;
 
-    // activating the option flipped its check, the others' stay as they were
     for (size_t i = 0; i < m_data->submenu.size(); ++i) {
-        m_data->submenu.at(i)->m_data->checked = i == index;
+        if (m_data->submenu.at(i)->checked())
+            picked.emplace_back(i);
+    }
+
+    return picked;
+}
+
+void CContextMenuItem::select(size_t index) {
+    // activating the option flipped its check. With only one to pick, it stays checked and the rest don't
+    if (!m_data->multiSelected) {
+        m_data->selected = index;
+
+        for (size_t i = 0; i < m_data->submenu.size(); ++i) {
+            m_data->submenu.at(i)->m_data->checked = i == index;
+        }
     }
 
     if (m_data->onSelected)
@@ -269,20 +294,37 @@ bool CContextMenu::isOpen() const {
 
 void CContextMenu::activate(const SP<CContextMenuItem>& item) {
     // not from the popup's own input, closing it destroys what's handling it
-    g_backend->addIdle([root = WP<CContextMenu>{root()}, item, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
+    g_backend->addIdle([self = m_impl->self, root = WP<CContextMenu>{root()}, item, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
         // whoever dropped the menu is likely gone too
         if (!lifetime || !root)
             return;
 
         // with its submenus
-        root->close();
+        if (!item->m_data->keepsMenuOpen)
+            root->close();
 
-        if (item->m_data->checked.has_value())
+        if (item->m_data->checked.has_value()) {
             item->m_data->checked = !*item->m_data->checked;
+
+            if (self)
+                self->showChecked(item);
+        }
 
         if (item->m_data->onActivated)
             item->m_data->onActivated(item);
     });
+}
+
+void CContextMenu::showChecked(const SP<CContextMenuItem>& item) {
+    // only matters while it's open
+    if (!m_impl->list)
+        return;
+
+    const auto IT = std::ranges::find(m_impl->data.items, item);
+    if (IT == m_impl->data.items.end())
+        return;
+
+    m_impl->list->setChecked(std::distance(m_impl->data.items.begin(), IT), item->checked());
 }
 
 void CContextMenu::hover(size_t index) {

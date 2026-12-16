@@ -44,10 +44,13 @@ namespace Hyprtoolkit {
         // a submenu to pick one of these from, with a check at the picked one. Replaces submenu()
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> options(std::vector<std::string>&&, size_t selected);
 
+        // like options(), but any number can be picked, each with a checkbox. Toggling one keeps the menu open
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> multiOptions(std::vector<std::string>&&, std::vector<size_t>&& selected);
+
         // once the menu is closed
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
 
-        // once the menu is closed, with the index of the picked option
+        // once the menu is closed, with the index of the picked option. For multiOptions(), right away, with the toggled one
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onSelected(contextMenuSelectedFn&&);
 
         // null without a name
@@ -70,8 +73,11 @@ namespace Hyprtoolkit {
         // false if not checkable
         bool checked() const;
 
-        // the picked option, 0 without options
+        // the picked option of options(), 0 without them
         size_t selected() const;
+
+        // all of the picked options
+        std::vector<size_t> selectedOptions() const;
 
         HT_HIDDEN : CContextMenuItem(const SContextMenuItemData& data);
         static Hyprutils::Memory::CSharedPointer<CContextMenuItem> create(const SContextMenuItemData& data);
@@ -127,6 +133,7 @@ namespace Hyprtoolkit {
         void                                                   buildContent();
         void                                                   openPopup(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, SWindowCreationData data);
         void                                                   activate(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
+        void                                                   showChecked(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
         void                                                   hover(size_t index);
         void                                                   openSubmenu(size_t index);
         void                                                   closeSubmenu();

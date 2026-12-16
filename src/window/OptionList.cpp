@@ -95,7 +95,7 @@ COptionList::COptionList(SOptionListData&& data) : m_data(std::move(data)) {
     m_element = BACKGROUND;
 }
 
-SP<IElement> COptionList::makeCheckbox(const SOption& option) {
+SP<CCheckboxElement> COptionList::makeCheckbox(const SOption& option) {
     return CCheckboxElement::create(SCheckboxData{
         .toggled      = option.checked.value_or(false),
         .style        = option.checkStyle,
@@ -122,8 +122,11 @@ SP<IElement> COptionList::makeRow(size_t index, bool withIcon) {
     const auto CONTENT = CRowLayoutBuilder::begin()->gap(ROW_GAP)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})->commence();
     CONTENT->setMargin(ROW_PAD);
 
+    if (OPTION.checked.has_value())
+        row->checkbox = makeCheckbox(OPTION);
+
     if (withIcon)
-        CONTENT->addChild(OPTION.checked.has_value() ? makeCheckbox(OPTION) : makeIcon(OPTION));
+        CONTENT->addChild(row->checkbox ? SP<IElement>{row->checkbox} : makeIcon(OPTION));
 
     const auto TEXT = CTextBuilder::begin()->text(std::string{OPTION.name})->markup(m_data.markup)->color([] { return g_palette->m_colors.text; })->commence();
     CONTENT->addChild(TEXT);
@@ -205,6 +208,14 @@ std::optional<CBox> COptionList::optionBox(size_t index) const {
         return std::nullopt;
 
     return ROW->background->impl->position.copy().expand(LIST_PAD);
+}
+
+void COptionList::setChecked(size_t index, bool checked) {
+    const auto ROW = rowFor(index);
+    if (!ROW || !ROW->checkbox)
+        return;
+
+    ROW->checkbox->setState(checked);
 }
 
 void COptionList::highlight(std::optional<size_t> index) {
