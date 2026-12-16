@@ -517,7 +517,7 @@ void STextImpl::postTexLoad() {
     if (Env::isTrace()) {
         const std::string TEXT_SHORT = data.text.size() > 20 ? data.text.substr(0, 20) + "..." : data.text;
 
-        if (size.x == 0 || size.y == 0 || !resourceGeneric->m_asset.cairoSurface)
+        if (size.x == 0 || size.y == 0 || !resourceGeneric->m_asset.buffer)
             g_logger->log(HT_LOG_ERROR, "TextImpl: failed to render text \"{}\"!!!", TEXT_SHORT);
         else
             g_logger->log(HT_LOG_TRACE, "TextImpl: got a tex with size {} for text \"{}\"", size, TEXT_SHORT);
