@@ -163,3 +163,39 @@ TEST_F(CContextMenuBackendTest, hoveringASubmenuKeepsItOpen) {
     EXPECT_FALSE(menu->m_impl->submenuTimer);
     EXPECT_EQ(submenu->root(), menu);
 }
+
+TEST_F(CContextMenuBackendTest, pickingAnOptionMovesTheCheck) {
+    std::optional<size_t> picked;
+    const auto            item = CContextMenuItemBuilder::begin()
+                                     ->name("Theme")
+                                     ->options({"Light", "Dark", "System"}, 1)
+                                     ->onSelected([&picked](SP<CContextMenuItem>, size_t index) { picked = index; })
+                                     ->commence();
+    const auto            menu = CContextMenuBuilder::begin()->items({item})->commence();
+
+    const auto&           options = item->m_data->submenu;
+    ASSERT_EQ(options.size(), 3);
+    EXPECT_EQ(item->selected(), 1);
+    EXPECT_TRUE(options.at(1)->checked());
+    EXPECT_EQ(options.at(1)->m_data->checkStyle, HT_CHECKBOX_STYLE_RADIO);
+
+    menu->activate(options.at(2));
+    m_backend->runIdles();
+
+    EXPECT_EQ(picked, 2);
+    EXPECT_EQ(item->selected(), 2);
+    EXPECT_FALSE(options.at(1)->checked());
+    EXPECT_TRUE(options.at(2)->checked());
+
+    // picking it again keeps it picked
+    menu->activate(options.at(2));
+    m_backend->runIdles();
+
+    EXPECT_TRUE(options.at(2)->checked());
+}
+
+TEST(ContextMenu, selectedOptionIsClamped) {
+    Tests::Tricks::createBackendSupport();
+
+    EXPECT_EQ(CContextMenuItemBuilder::begin()->name("Theme")->options({"Light", "Dark"}, 5)->commence()->selected(), 1);
+}
