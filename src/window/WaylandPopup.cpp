@@ -62,10 +62,12 @@ void CWaylandPopup::open() {
     uint32_t constraints = XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X;
 
     if (m_creationData.anchorBox) {
-        const auto& BOX = *m_creationData.anchorBox;
+        const auto& BOX  = *m_creationData.anchorBox;
+        const bool  SIDE = m_creationData.placement == POPUP_PLACEMENT_SIDE;
+
         m_wlPopupState.xdgPositioner->sendSetAnchorRect(BOX.x, BOX.y, std::max(1.0, BOX.w), std::max(1.0, BOX.h));
-        m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
-        constraints |= XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
+        m_wlPopupState.xdgPositioner->sendSetAnchor(SIDE ? XDG_POSITIONER_ANCHOR_TOP_RIGHT : XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+        constraints |= SIDE ? XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X : XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y;
     } else {
         m_wlPopupState.xdgPositioner->sendSetAnchorRect(m_creationData.pos.x, m_creationData.pos.y, 1, 1);
         m_wlPopupState.xdgPositioner->sendSetAnchor(XDG_POSITIONER_ANCHOR_TOP_LEFT);
