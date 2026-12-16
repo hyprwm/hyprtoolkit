@@ -1064,54 +1064,26 @@ SP<IRendererTexture> COpenGLRenderer::uploadTexture(const STextureData& data) {
     return TEX;
 }
 
-SP<IRendererTexture> COpenGLRenderer::createTexture(CCairoSurface& surface) {
-    const auto SIZE = surface.size();
-    if (surface.status() != CAIRO_STATUS_SUCCESS || SIZE.x > getMaxTextureSize() || SIZE.y > getMaxTextureSize())
+SP<IRendererTexture> COpenGLRenderer::createTexture(CPixelBuffer& buffer) {
+    const auto SIZE = buffer.size();
+    if (SIZE.x > getMaxTextureSize() || SIZE.y > getMaxTextureSize())
         return nullptr;
 
     makeEGLCurrent();
 
     const auto TEX = makeShared<CGLTexture>();
     registerTexture(TEX);
-    TEX->m_size = SIZE;
-
-    TEX->allocate();
-    TEX->bind();
-    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(TEX->m_target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(TEX->m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(TEX->m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-
-    // cairo is BGRA
-    glTexParameteri(TEX->m_target, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
-    glTexParameteri(TEX->m_target, GL_TEXTURE_SWIZZLE_B, GL_RED);
-    glTexImage2D(TEX->m_target, 0, GL_RGBA, SIZE.x, SIZE.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glBindTexture(TEX->m_target, 0);
-
-    updateTexture(TEX, surface, CBox{{}, SIZE});
+    TEX->createFrom(buffer);
 
     return TEX;
 }
 
-void COpenGLRenderer::updateTexture(const SP<IRendererTexture>& texture, CCairoSurface& surface, const CRegion& region) {
+void COpenGLRenderer::updateTexture(const SP<IRendererTexture>& texture, CPixelBuffer& buffer, const CRegion& region) {
     RASSERT(texture->type() == IRendererTexture::TEXTURE_GL, "OpenGL renderer: passed a non-gl texture");
-
-    constexpr int BYTES_PER_PIXEL = 4;
 
     makeEGLCurrent();
 
-    const auto TEX = reinterpretPointerCast<CGLTexture>(texture);
-    TEX->bind();
-
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, surface.stride() / BYTES_PER_PIXEL);
-
-    region.copy().intersect(CBox{{}, TEX->m_size}).forEachRect([&](const auto& rect) {
-        const auto DATA = surface.data() + (rect.y1 * surface.stride()) + (rect.x1 * BYTES_PER_PIXEL);
-        glTexSubImage2D(TEX->m_target, 0, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, GL_RGBA, GL_UNSIGNED_BYTE, DATA);
-    });
-
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glBindTexture(TEX->m_target, 0);
+    reinterpretPointerCast<CGLTexture>(texture)->uploadRegion(buffer, region);
 }
 
 SP<IRendererTexture> COpenGLRenderer::importTexture(const SImportData& data) {

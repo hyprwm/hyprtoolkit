@@ -63,8 +63,8 @@ void CAnimatedImage::advance() {
 
     const auto IMAGE = m_resource->image();
     const auto FRAME = IMAGE->nextFrame();
-    if (!FRAME || !FRAME->surface) {
-        g_logger->log(HT_LOG_ERROR, "CAnimatedImage: failed decoding a frame, stopping: {}", FRAME ? "no surface" : FRAME.error());
+    if (!FRAME || !FRAME->buffer) {
+        g_logger->log(HT_LOG_ERROR, "CAnimatedImage: failed decoding a frame, stopping: {}", FRAME ? "no buffer" : FRAME.error());
         m_done = true;
         return;
     }
@@ -73,7 +73,7 @@ void CAnimatedImage::advance() {
     if (m_frame == 0)
         m_loops++;
 
-    g_renderer->updateTexture(m_tex, *FRAME->surface, CBox{{}, FRAME->surface->size()});
+    g_renderer->updateTexture(m_tex, *FRAME->buffer, CBox{{}, FRAME->buffer->size()});
 
     m_duration = FRAME->duration;
     m_shownAt  = std::chrono::steady_clock::now();
