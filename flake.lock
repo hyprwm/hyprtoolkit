@@ -42,11 +42,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797381463,
-        "narHash": "sha256-G7vmZUWFfMHi/1nvgHhNpB1KbyDejXdh2QsstFL1+/0=",
+        "lastModified": 1797446317,
+        "narHash": "sha256-KNawmpQlrRAM5SatWTdQc/XjjVD6usLb+YjNXRyiSSc=",
         "owner": "hyprwm",
         "repo": "hyprgraphics",
-        "rev": "ec5b536cbdb55a16feed98062eb417c065495ec7",
+        "rev": "0d76f17c820ab9d2c073086db95a95483e5c8760",
         "type": "github"
       },
       "original": {
