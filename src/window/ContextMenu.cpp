@@ -31,6 +31,11 @@ SP<CContextMenuItemBuilder> CContextMenuItemBuilder::icon(const SP<ISystemIconDe
     return m_self.lock();
 }
 
+SP<CContextMenuItemBuilder> CContextMenuItemBuilder::checkable(bool x) {
+    m_data->checked = x;
+    return m_self.lock();
+}
+
 SP<CContextMenuItemBuilder> CContextMenuItemBuilder::onActivated(contextMenuActivatedFn&& x) {
     m_data->onActivated = std::move(x);
     return m_self.lock();
@@ -59,6 +64,10 @@ SP<CContextMenuItem> CContextMenuItem::create(const SContextMenuItemData& data) 
 
 SP<CContextMenuItem> CContextMenuItem::separator() {
     return create(SContextMenuItemData{.separator = true});
+}
+
+bool CContextMenuItem::checked() const {
+    return m_data->checked.value_or(false);
 }
 
 SP<CContextMenuBuilder> CContextMenuBuilder::begin() {
@@ -120,7 +129,7 @@ void CContextMenu::buildContent() {
     options.reserve(m_impl->data.items.size());
 
     for (const auto& item : m_impl->data.items) {
-        options.emplace_back(SOption{.name = item->m_data->name, .icon = item->m_data->icon, .separator = item->m_data->separator});
+        options.emplace_back(SOption{.name = item->m_data->name, .icon = item->m_data->icon, .separator = item->m_data->separator, .checked = item->m_data->checked});
     }
 
     m_impl->list = makeUnique<COptionList>(SOptionListData{
@@ -178,6 +187,9 @@ void CContextMenu::activate(const SP<CContextMenuItem>& item) {
             return;
 
         self->close();
+
+        if (item->m_data->checked.has_value())
+            item->m_data->checked = !*item->m_data->checked;
 
         if (item->m_data->onActivated)
             item->m_data->onActivated(item);
