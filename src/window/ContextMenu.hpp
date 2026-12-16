@@ -1,5 +1,6 @@
 #pragma once
 
+#include <hyprtoolkit/core/Timer.hpp>
 #include <hyprtoolkit/window/ContextMenu.hpp>
 
 #include "../helpers/Memory.hpp"
@@ -17,7 +18,9 @@ namespace Hyprtoolkit {
         bool                       separator = false;
 
         // set: checkable
-        std::optional<bool> checked;
+        std::optional<bool>               checked;
+
+        std::vector<SP<CContextMenuItem>> submenu;
     };
 
     struct SContextMenuData {
@@ -34,8 +37,17 @@ namespace Hyprtoolkit {
         // what's in the popup, built when it opens
         UP<COptionList> list;
 
+        // submenus are menus too, opened on our popup
+        WP<CContextMenu>      parent;
+        SP<CContextMenu>      submenu;
+        std::optional<size_t> submenuIndex; // while it's open
+
+        // hovering opens or closes a submenu after a bit, so it survives the pointer cutting a corner on the way to it
+        ASP<CTimer> submenuTimer;
+
         struct {
             CHyprSignalListener popupClosed;
+            CHyprSignalListener submenuClosed;
         } listeners;
     };
 }

@@ -12,8 +12,8 @@
 
 using namespace Hyprtoolkit;
 
-// activating goes through an idle
-class CContextMenuActivationTest : public testing::Test {
+// activating goes through an idle, hovering through a timer
+class CContextMenuBackendTest : public testing::Test {
   protected:
     void SetUp() override {
         Tests::Tricks::createBackendSupport();
@@ -83,7 +83,7 @@ TEST(ContextMenu, rebuildReplacesTheItems) {
     EXPECT_EQ(menu->m_impl->data.items.size(), 2);
 }
 
-TEST_F(CContextMenuActivationTest, activatingFlipsTheCheck) {
+TEST_F(CContextMenuBackendTest, activatingFlipsTheCheck) {
     bool       checkedInCallback = false;
     const auto item              = CContextMenuItemBuilder::begin()
                                        ->name("Wrap lines")
@@ -115,4 +115,51 @@ TEST(ContextMenu, checkableItemsGetACheckbox) {
     checkable->buildContent();
 
     EXPECT_GT(checkable->m_impl->list->size().x, plain->m_impl->list->size().x);
+}
+
+TEST_F(CContextMenuBackendTest, hoveringOnlySchedulesChanges) {
+    const auto menu = CContextMenuBuilder::begin()
+                          ->items({
+                              CContextMenuItemBuilder::begin()->name("Copy")->commence(),
+                              CContextMenuItemBuilder::begin()->name("Theme")->submenu({CContextMenuItemBuilder::begin()->name("Dark")->commence()})->commence(),
+                          })
+                          ->commence();
+
+    menu->buildContent();
+
+    // no submenu to open or close
+    menu->hover(0);
+    EXPECT_FALSE(menu->m_impl->submenuTimer);
+
+    menu->hover(1);
+    EXPECT_TRUE(menu->m_impl->submenuTimer);
+
+    // moved on before it opened
+    menu->hover(0);
+    EXPECT_FALSE(menu->m_impl->submenuTimer);
+}
+
+TEST_F(CContextMenuBackendTest, hoveringASubmenuKeepsItOpen) {
+    const auto menu    = CContextMenuBuilder::begin()
+                             ->items({
+                                 CContextMenuItemBuilder::begin()->name("Copy")->commence(),
+                                 CContextMenuItemBuilder::begin()->name("Theme")->submenu({CContextMenuItemBuilder::begin()->name("Dark")->commence()})->commence(),
+                             })
+                             ->commence();
+    const auto submenu = CContextMenuBuilder::begin()->items({CContextMenuItemBuilder::begin()->name("Dark")->commence()})->commence();
+
+    submenu->m_impl->parent    = menu;
+    menu->m_impl->submenu      = submenu;
+    menu->m_impl->submenuIndex = 1;
+
+    menu->buildContent();
+    submenu->buildContent();
+
+    // on the way to the submenu, over another row
+    menu->hover(0);
+    EXPECT_TRUE(menu->m_impl->submenuTimer);
+
+    submenu->hover(0);
+    EXPECT_FALSE(menu->m_impl->submenuTimer);
+    EXPECT_EQ(submenu->root(), menu);
 }
