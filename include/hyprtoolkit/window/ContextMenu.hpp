@@ -20,6 +20,7 @@ namespace Hyprtoolkit {
     struct SContextMenuItemData;
     struct SContextMenuData;
     struct SContextMenuImpl;
+    struct SWindowCreationData;
 
     using contextMenuActivatedFn = std::function<void(Hyprutils::Memory::CSharedPointer<CContextMenuItem>)>;
 
@@ -35,6 +36,9 @@ namespace Hyprtoolkit {
 
         // a check on the left, flipped on activation, before onActivated
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> checkable(bool checked);
+
+        // opens these to the side, on hover or a click, instead of activating
+        Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> submenu(std::vector<Hyprutils::Memory::CSharedPointer<CContextMenuItem>>&&);
 
         // once the menu is closed
         Hyprutils::Memory::CSharedPointer<CContextMenuItemBuilder> onActivated(contextMenuActivatedFn&&);
@@ -109,7 +113,13 @@ namespace Hyprtoolkit {
 
         void                                                   replaceData(const SContextMenuData& data);
         void                                                   buildContent();
+        void                                                   openPopup(const Hyprutils::Memory::CSharedPointer<IWindow>& parent, SWindowCreationData data);
         void                                                   activate(const Hyprutils::Memory::CSharedPointer<CContextMenuItem>& item);
+        void                                                   hover(size_t index);
+        void                                                   openSubmenu(size_t index);
+        void                                                   closeSubmenu();
+        void                                                   cancelPendingSubmenu();
+        Hyprutils::Memory::CSharedPointer<CContextMenu>        root();
 
         Hyprutils::Memory::CUniquePointer<SContextMenuImpl>    m_impl;
     };
