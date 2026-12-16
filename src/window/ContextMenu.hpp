@@ -28,6 +28,12 @@ namespace Hyprtoolkit {
         std::vector<std::string> options;
         size_t                   selected = 0;
         contextMenuSelectedFn    onSelected;
+
+        // set: any number can be picked, these at first
+        std::optional<std::vector<size_t>> multiSelected;
+
+        // activating doesn't close the menu
+        bool keepsMenuOpen = false;
     };
 
     struct SContextMenuData {

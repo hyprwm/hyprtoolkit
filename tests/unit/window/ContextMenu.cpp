@@ -199,3 +199,33 @@ TEST(ContextMenu, selectedOptionIsClamped) {
 
     EXPECT_EQ(CContextMenuItemBuilder::begin()->name("Theme")->options({"Light", "Dark"}, 5)->commence()->selected(), 1);
 }
+
+TEST_F(CContextMenuBackendTest, multiOptionsToggleOnTheirOwn) {
+    std::optional<size_t> toggled;
+    const auto            item = CContextMenuItemBuilder::begin()
+                                     ->name("Style")
+                                     ->multiOptions({"Bold", "Italic", "Underline"}, {0, 2})
+                                     ->onSelected([&toggled](SP<CContextMenuItem>, size_t index) { toggled = index; })
+                                     ->commence();
+    const auto            menu = CContextMenuBuilder::begin()->items({item})->commence();
+
+    const auto&           options = item->m_data->submenu;
+    ASSERT_EQ(options.size(), 3);
+    EXPECT_EQ(item->selectedOptions(), (std::vector<size_t>{0, 2}));
+    EXPECT_EQ(options.at(1)->m_data->checkStyle, HT_CHECKBOX_STYLE_CHECKMARK);
+
+    // the menu stays open to toggle more
+    EXPECT_TRUE(options.at(1)->m_data->keepsMenuOpen);
+
+    menu->activate(options.at(1));
+    m_backend->runIdles();
+
+    EXPECT_EQ(toggled, 1);
+    EXPECT_EQ(item->selectedOptions(), (std::vector<size_t>{0, 1, 2}));
+
+    menu->activate(options.at(0));
+    m_backend->runIdles();
+
+    EXPECT_EQ(toggled, 0);
+    EXPECT_EQ(item->selectedOptions(), (std::vector<size_t>{1, 2}));
+}

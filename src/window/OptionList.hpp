@@ -62,10 +62,15 @@ namespace Hyprtoolkit {
         // keeps an option lit without the pointer on it, e.g. while its submenu is open
         void highlight(std::optional<size_t> index);
 
+        // e.g. an option toggled without closing the list
+        void setChecked(size_t index, bool checked);
+
       private:
         struct SRow {
             size_t                index = 0;
             SP<CRectangleElement> background;
+
+            SP<CCheckboxElement>  checkbox;
 
             bool                  hovered     = false;
             bool                  highlighted = false;
@@ -74,14 +79,14 @@ namespace Hyprtoolkit {
             bool pressed = false;
         };
 
-        SP<IElement>          makeRow(size_t index, bool withIcon);
-        SP<SRow>              rowFor(size_t index) const;
+        SP<IElement>                makeRow(size_t index, bool withIcon);
+        SP<SRow>                    rowFor(size_t index) const;
 
-        static SP<IElement>   makeCheckbox(const SOption& option);
+        static SP<CCheckboxElement> makeCheckbox(const SOption& option);
 
-        SOptionListData       m_data;
-        SP<IElement>          m_element;
-        SP<IElement>          m_layout;
-        std::vector<SP<SRow>> m_rows;
+        SOptionListData             m_data;
+        SP<IElement>                m_element;
+        SP<IElement>                m_layout;
+        std::vector<SP<SRow>>       m_rows;
     };
 }
