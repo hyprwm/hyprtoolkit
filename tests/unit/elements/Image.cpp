@@ -110,12 +110,12 @@ TEST(Element, assetCacheOnlyReturnsFinishedEntries) {
 
     // whoever is loading this can die before it's done, so nobody else may wait on it
     const auto pending = makeShared<Asset::CAssetCacheEntry>("shared-image");
-    Asset::assetCache()->cache(pending);
+    Asset::assetCache()->cache("shared-image", pending);
     EXPECT_EQ(Asset::assetCache()->get("shared-image"), nullptr);
 
     // and it must not hide one that did finish
     const auto finished = makeShared<Asset::CAssetCacheEntry>("shared-image", nullptr);
-    Asset::assetCache()->cache(finished);
+    Asset::assetCache()->cache("shared-image", finished);
     EXPECT_EQ(Asset::assetCache()->get("shared-image"), finished);
 
     finished->fail();
