@@ -8,6 +8,7 @@
 
 #include <hyprutils/math/Box.hpp>
 #include <hyprutils/math/Vector2D.hpp>
+#include <hyprutils/memory/Casts.hpp>
 
 #include <algorithm>
 #include <algorithm>
@@ -22,6 +23,20 @@ namespace Hyprtoolkit::LinearLayout {
         eLayoutAlign   align   = HT_LAYOUT_ALIGN_CENTER;
         eLayoutJustify justify = HT_LAYOUT_JUSTIFY_START;
     };
+
+    // the space children of a row / column share, i.e. what's left after the gaps between them.
+    // Percent sizes are of this, so they add up without overflowing
+    template <bool Horizontal>
+    inline Hyprutils::Math::Vector2D withoutGaps(Hyprutils::Math::Vector2D space, size_t gap, size_t children) {
+        const double GAPS = children > 1 ? Hyprutils::Memory::sc<double>(gap * (children - 1)) : 0.0;
+
+        if constexpr (Horizontal)
+            space.x = std::max(0.0, space.x - GAPS);
+        else
+            space.y = std::max(0.0, space.y - GAPS);
+
+        return space;
+    }
 
     // axis-agnostic reposition for row / column layouts. Horizontal=true means
     // children flow along x (row layout); false means they flow along y (column).
@@ -135,7 +150,6 @@ namespace Hyprtoolkit::LinearLayout {
             child->impl->setFailedPositioning(false);
             used += axisPrimary(cSize) + CURRENT_GAP;
         }
-
 
         // grow the first element marked as growing on this axis to fill remaining space
         if (used < MAX) {

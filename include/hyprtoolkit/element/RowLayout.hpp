@@ -51,7 +51,7 @@ namespace Hyprtoolkit {
         virtual std::optional<Hyprutils::Math::Vector2D>            preferredSize(const Hyprutils::Math::Vector2D& parent, bool grow = true);
         virtual std::optional<Hyprutils::Math::Vector2D>            minimumSize(const Hyprutils::Math::Vector2D& parent);
         virtual bool                                                positioningDependsOnChild();
-        Hyprutils::Math::Vector2D                                   childSize(Hyprutils::Memory::CSharedPointer<IElement> child);
+        Hyprutils::Math::Vector2D                                   childSize(Hyprutils::Memory::CSharedPointer<IElement> child, const Hyprutils::Math::Vector2D& space);
 
         Hyprutils::Memory::CUniquePointer<SRowLayoutImpl>           m_impl;
 
