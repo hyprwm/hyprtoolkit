@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include <hyprutils/signal/Signal.hpp>
+#include <hyprgraphics/resource/resources/AsyncResource.hpp>
 
 #include "../../helpers/Memory.hpp"
 
@@ -35,6 +36,11 @@ namespace Hyprtoolkit::Asset {
         uint64_t               generation() const;
         SP<CAnimatedImage>     animation() const;
 
+        // the resource being loaded into this entry. Owning it here keeps it alive for
+        // as long as anyone waits on the entry, it's dropped once the entry is done.
+        ASP<Hyprgraphics::IAsyncResource> resource() const;
+        void                              setResource(ASP<Hyprgraphics::IAsyncResource> resource);
+
         // if created without a tex, this will mark asset as done
         void texDone(SP<IRendererTexture> tex);
         void fail();
@@ -49,10 +55,11 @@ namespace Hyprtoolkit::Asset {
         } m_events;
 
       private:
-        const std::string      m_source;
-        SP<IRendererTexture>   m_tex;
-        SP<CAnimatedImage>     m_animation;
-        eAssetCacheEntryStatus m_status     = CACHE_ENTRY_PENDING;
-        uint64_t               m_generation = 0;
+        const std::string                 m_source;
+        SP<IRendererTexture>              m_tex;
+        SP<CAnimatedImage>                m_animation;
+        ASP<Hyprgraphics::IAsyncResource> m_resource;
+        eAssetCacheEntryStatus            m_status     = CACHE_ENTRY_PENDING;
+        uint64_t                          m_generation = 0;
     };
 };

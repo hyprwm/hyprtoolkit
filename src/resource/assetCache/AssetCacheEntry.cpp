@@ -37,14 +37,24 @@ SP<CAnimatedImage> CAssetCacheEntry::animation() const {
 void CAssetCacheEntry::texDone(SP<IRendererTexture> tex) {
     m_tex    = tex;
     m_status = CACHE_ENTRY_DONE;
+    m_resource.reset();
     m_events.done.emit();
 }
 
 void CAssetCacheEntry::fail() {
     m_status = CACHE_ENTRY_FAILED;
+    m_resource.reset();
     m_events.done.emit();
 }
 
 void CAssetCacheEntry::setAnimation(SP<CAnimatedImage> animation) {
     m_animation = animation;
+}
+
+void CAssetCacheEntry::setResource(ASP<Hyprgraphics::IAsyncResource> resource) {
+    m_resource = resource;
+}
+
+ASP<Hyprgraphics::IAsyncResource> CAssetCacheEntry::resource() const {
+    return m_resource;
 }

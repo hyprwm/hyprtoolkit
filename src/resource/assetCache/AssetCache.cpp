@@ -13,6 +13,15 @@ SP<CAssetCache<std::string>> Asset::assetCache() {
 
 template <typename Key, typename Hash>
 SP<CAssetCacheEntry> CAssetCache<Key, Hash>::get(const Key& key) {
+    const auto ENTRY = getAny(key);
+    if (!ENTRY || ENTRY->status() != CACHE_ENTRY_DONE)
+        return nullptr;
+
+    return ENTRY;
+}
+
+template <typename Key, typename Hash>
+SP<CAssetCacheEntry> CAssetCache<Key, Hash>::getAny(const Key& key) {
     if (!g_backendServices)
         return nullptr;
 
@@ -21,7 +30,7 @@ SP<CAssetCacheEntry> CAssetCache<Key, Hash>::get(const Key& key) {
         return nullptr;
 
     const auto ENTRY = IT->second.lock();
-    if (!ENTRY || ENTRY->generation() != g_backendServices->lifetime->generation || ENTRY->status() != CACHE_ENTRY_DONE)
+    if (!ENTRY || ENTRY->generation() != g_backendServices->lifetime->generation || ENTRY->status() == CACHE_ENTRY_FAILED)
         return nullptr;
 
     return ENTRY;

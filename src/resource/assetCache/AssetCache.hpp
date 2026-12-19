@@ -28,6 +28,10 @@ namespace Hyprtoolkit::Asset {
         // Entries still loading aren't returned: they never finish if their owner dies.
         SP<CAssetCacheEntry> get(const Key& key);
 
+        // like get(), but also returns entries still loading. Only for entries owning
+        // their resource (see CAssetCacheEntry::setResource), as those finish without their creator.
+        SP<CAssetCacheEntry> getAny(const Key& key);
+
         // replaces whatever was cached under the key
         void cache(const Key& key, SP<CAssetCacheEntry> entry);
 
