@@ -69,10 +69,12 @@ std::optional<Hyprutils::Math::Vector2D> CColumnLayoutElement::preferredSize(con
     parentForChild.x -= impl->margin * 2;
     parentForChild.y -= impl->margin * 2;
 
-    if (calc.x != -1) 
-        parentForChild.x = calc.x;
-    if (calc.y != -1)
-        parentForChild.y = calc.y;
+    // children get our share of the parent inside our margin, even if it's a percent we don't report
+    const auto BOUNDS = m_impl->data.size.calculate(parent, true);
+    if (BOUNDS.x != -1)
+        parentForChild.x = BOUNDS.x - impl->margin * 2;
+    if (BOUNDS.y != -1)
+        parentForChild.y = BOUNDS.y - impl->margin * 2;
 
     const auto CHILDREN = impl->visibleChildren();
 
