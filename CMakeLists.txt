@@ -215,6 +215,10 @@ if(BUILD_TESTING)
   target_compile_definitions(animatedImage PRIVATE ASSETS_DIR="${CMAKE_SOURCE_DIR}/tests/assets")
   add_dependencies(tests animatedImage)
 
+  add_executable(textGrid "tests/TextGrid.cpp")
+  target_link_libraries(textGrid PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests textGrid)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
