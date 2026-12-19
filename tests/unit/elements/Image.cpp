@@ -2,6 +2,7 @@
 
 #include <element/image/Image.hpp>
 #include <hyprgraphics/resource/resources/ImageResource.hpp>
+#include <hyprgraphics/resource/resources/TextResource.hpp>
 #include <hyprtoolkit/palette/Palette.hpp>
 #include <hyprtoolkit/system/Icons.hpp>
 #include <system/Icons.hpp>
@@ -122,6 +123,32 @@ TEST(Element, assetCacheOnlyReturnsFinishedEntries) {
     EXPECT_EQ(Asset::assetCache()->get("shared-image"), nullptr);
 
     g_backendServices.reset();
+}
+
+TEST(Element, assetCacheGetAnyReturnsLoadingEntries) {
+    g_backendServices = makeUnique<SBackendServices>(makeDefaultBackendServices());
+
+    const auto pending = makeShared<Asset::CAssetCacheEntry>("loading-image");
+    Asset::assetCache()->cache("loading-image", pending);
+    EXPECT_EQ(Asset::assetCache()->getAny("loading-image"), pending);
+
+    pending->fail();
+    EXPECT_EQ(Asset::assetCache()->getAny("loading-image"), nullptr);
+
+    g_backendServices.reset();
+}
+
+// the resource holds the whole cpu-side image, it must not outlive the upload
+TEST(Element, assetCacheEntryDropsResourceWhenDone) {
+    const auto                        entry = makeShared<Asset::CAssetCacheEntry>("image");
+    const auto                        text  = makeAtomicShared<Hyprgraphics::CTextResource>(Hyprgraphics::CTextResource::STextResourceData{});
+    ASP<Hyprgraphics::IAsyncResource> resource(text);
+
+    entry->setResource(resource);
+    EXPECT_TRUE(entry->resource());
+
+    entry->texDone(nullptr);
+    EXPECT_FALSE(entry->resource());
 }
 
 TEST(Element, imageRecognizesScalablePaths) {
