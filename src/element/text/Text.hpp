@@ -79,6 +79,9 @@ namespace Hyprtoolkit {
         CHyprSignalListener                                                                            pendingEntryListener;
         Hyprutils::Math::Vector2D                                                                      size;
 
+        // where the texture was drawn last, which can be past our box, e.g. before the new one is there
+        Hyprutils::Math::CBox                                                                          paintedBox;
+
         Hyprutils::Math::Vector2D                                                                      lastCursorPos;
 
         bool                                                                                           waitingForTex         = false;
