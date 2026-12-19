@@ -718,11 +718,13 @@ Vector2D SElementInternalData::getPreferredSizeGeneric(const CDynamicSize& size,
     if (s.x != -1 && s.y != -1)
         return s;
 
-    auto parentForChild = parent - Vector2D{margin * 2, margin * 2};
-    if (s.x != -1)
-        parentForChild.x = s.x;
-    if (s.y != -1)
-        parentForChild.y = s.y;
+    // children get our share of the parent inside our margin, even if it's a percent we don't report
+    auto       parentForChild = parent - Vector2D{margin * 2, margin * 2};
+    const auto BOUNDS         = size.calculate(parent, true);
+    if (BOUNDS.x != -1)
+        parentForChild.x = BOUNDS.x - margin * 2;
+    if (BOUNDS.y != -1)
+        parentForChild.y = BOUNDS.y - margin * 2;
 
     // We never want percent children to drive the preferred size of their parent.
     auto max = maxChildSize(parentForChild, false);
