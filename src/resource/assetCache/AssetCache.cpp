@@ -1,4 +1,5 @@
 #include "AssetCache.hpp"
+#include "TextCache.hpp"
 #include "../../core/BackendContext.hpp"
 
 #include <algorithm>
@@ -53,3 +54,4 @@ void CAssetCache<Key, Hash>::gc() {
 }
 
 template class Hyprtoolkit::Asset::CAssetCache<std::string>;
+template class Hyprtoolkit::Asset::CAssetCache<STextCacheKey, STextCacheKey::SHash>;
