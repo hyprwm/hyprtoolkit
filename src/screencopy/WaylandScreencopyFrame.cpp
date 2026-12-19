@@ -41,7 +41,7 @@ std::expected<SDMABUF, eScreencopyError> CWaylandScreencopyFrame::exportDMABUF()
     return result;
 }
 
-std::expected<SPixelBuffer, eScreencopyError> CWaylandScreencopyFrame::readPixels(const std::optional<CBox>& region) {
+std::expected<Hyprtoolkit::SPixelBuffer, Hyprtoolkit::eScreencopyError> CWaylandScreencopyFrame::readPixels(const std::optional<CBox>& region) {
     const CBox FULL = {{}, size()};
     const auto BOX  = region ? region->copy().round().intersection(FULL) : FULL;
     if (BOX.empty())
