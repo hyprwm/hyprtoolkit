@@ -1,31 +1,46 @@
 #include "AssetCache.hpp"
 #include "../../core/BackendContext.hpp"
 
+#include <algorithm>
+
 using namespace Hyprtoolkit;
 using namespace Hyprtoolkit::Asset;
 
-SP<CAssetCache> Asset::assetCache() {
-    static auto cache = makeShared<CAssetCache>();
+SP<CAssetCache<std::string>> Asset::assetCache() {
+    static auto cache = makeShared<CAssetCache<std::string>>();
     return cache;
 }
 
-SP<CAssetCacheEntry> CAssetCache::get(const std::string_view& source) {
+template <typename Key, typename Hash>
+SP<CAssetCacheEntry> CAssetCache<Key, Hash>::get(const Key& key) {
     if (!g_backendServices)
         return nullptr;
 
-    for (const auto& e : m_entries) {
-        if (e && e->source() == source && e->generation() == g_backendServices->lifetime->generation && e->status() == CACHE_ENTRY_DONE)
-            return e.lock();
-    }
+    const auto IT = m_entries.find(key);
+    if (IT == m_entries.end())
+        return nullptr;
 
-    return nullptr;
+    const auto ENTRY = IT->second.lock();
+    if (!ENTRY || ENTRY->generation() != g_backendServices->lifetime->generation || ENTRY->status() != CACHE_ENTRY_DONE)
+        return nullptr;
+
+    return ENTRY;
 }
 
-void CAssetCache::cache(SP<CAssetCacheEntry> entry) {
+template <typename Key, typename Hash>
+void CAssetCache<Key, Hash>::cache(const Key& key, SP<CAssetCacheEntry> entry) {
+    m_entries[key] = entry;
+
+    if (m_entries.size() < m_gcThreshold)
+        return;
+
     gc();
-    m_entries.emplace_back(entry);
+    m_gcThreshold = std::max(GC_THRESHOLD_MIN, m_entries.size() * 2);
 }
 
-void CAssetCache::gc() {
-    std::erase_if(m_entries, [](const auto& e) { return !e; });
+template <typename Key, typename Hash>
+void CAssetCache<Key, Hash>::gc() {
+    absl::erase_if(m_entries, [](const auto& e) { return !e.second; });
 }
+
+template class Hyprtoolkit::Asset::CAssetCache<std::string>;

@@ -126,7 +126,7 @@ void CImageElement::renderTex() {
     }
 
     if (CACHEABLE)
-        Asset::assetCache()->cache(REQUEST->cacheEntry);
+        Asset::assetCache()->cache(CACHE_STR, REQUEST->cacheEntry);
 
     m_impl->requests.emplace_back(REQUEST);
 
