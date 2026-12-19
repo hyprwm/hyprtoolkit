@@ -653,6 +653,66 @@ TEST_F(CEmbeddedRendererTest, synchronousTextIsNeverMissing) {
     }
 }
 
+TEST_F(CEmbeddedRendererTest, textDrawnPastItsBoxIsCleanedUp) {
+    IEmbeddedBackend::SCreationData creationData;
+    creationData.eventLoop = makeShared<CTestEventLoop>();
+    auto backend           = IEmbeddedBackend::create(creationData);
+    auto surface           = backend->createSurface();
+
+    // too short for the lines it wraps into, so they go past the bottom of it
+    auto   box  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {40, 10}})->commence();
+    auto   text = CTextBuilder::begin()->text("Hello World Foo Bar Baz")->noEllipsize(true)->color([] { return CHyprColor{1.F, 1.F, 1.F, 1.F}; })->async(false)->commence();
+
+    GLuint framebuffer = 0, texture = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glGenTextures(1, &texture);
+    Hyprutils::Utils::CScopeGuard cleanup{[&] {
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        text.reset();
+        box.reset();
+        surface.reset();
+        backend->destroy();
+    }};
+
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+
+    // the bottom 40 rows (top row first), well under the box and anything that fits in it
+    const auto DRAWN_UNDER = [] {
+        std::vector<GLubyte> pixels(64 * 40 * 4);
+        glReadPixels(0, 24, 64, 40, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return std::ranges::any_of(pixels, [](const auto& p) { return p > 100; });
+    };
+
+    box->addChild(text);
+    surface->rootElement()->addChild(box);
+    surface->resize({64, 64}, {64, 64}, 1.F);
+
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    surface->render(0);
+    surface->render(0);
+    ASSERT_TRUE(DRAWN_UNDER());
+
+    // only what's damaged is drawn again from here, with the damage of the frame before, like windows do
+    const auto RENDER_DAMAGED = [&surface] {
+        for (int frame = 0; frame < 4; ++frame) {
+            surface->render(2);
+        }
+    };
+
+    RENDER_DAMAGED();
+    ASSERT_TRUE(DRAWN_UNDER());
+
+    text->setText("x");
+    RENDER_DAMAGED();
+
+    EXPECT_FALSE(DRAWN_UNDER());
+}
+
 // 4x4, red and then blue, 100ms each, looping forever
 static constexpr auto ANIMATED_GIF = std::to_array<uint8_t>({
     0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x04, 0x00, 0x04, 0x00, 0x81, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

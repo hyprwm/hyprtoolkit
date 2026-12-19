@@ -171,6 +171,13 @@ void CTextElement::paint() {
     renderBox.w = texSizeLogical.x;
     renderBox.h = texSizeLogical.y;
 
+    // our box is all that's damaged otherwise, so what's drawn past it would stay there
+    if (renderBox != m_impl->paintedBox) {
+        impl->window->damage(m_impl->paintedBox.copy().expand(2));
+        impl->window->damage(renderBox.copy().expand(2));
+        m_impl->paintedBox = renderBox;
+    }
+
     const auto COLOR = m_impl->color->value();
     g_renderer->renderTexture({
         .box               = renderBox,
