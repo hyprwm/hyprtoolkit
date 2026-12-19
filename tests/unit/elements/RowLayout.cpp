@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <element/rowLayout/RowLayout.hpp>
+#include <element/text/Text.hpp>
 #include <hyprtoolkit/element/ColumnLayout.hpp>
 #include <hyprtoolkit/element/Null.hpp>
 #include <hyprtoolkit/element/Text.hpp>
@@ -78,4 +79,34 @@ TEST(Element, percentChildrenShareWhatTheGapsLeave) {
     const auto NATURAL = TEXT->preferredSize({0, 0}).value();
     const auto PARENT  = Hyprutils::Math::Vector2D{(NATURAL.x + 1) * 2, NATURAL.y * 10};
     EXPECT_GT(SP<IElement>{row}->preferredSize(PARENT, false)->y, NATURAL.y);
+}
+
+TEST(Element, percentChildrenAreMeasuredInWholePixels) {
+    Tests::Tricks::createBackendSupport();
+
+    // a few, as whether one wraps in the part of a pixel that's cut off depends on its exact width.
+    // Glyphs are whole pixels wide, so it's at fractional scales that the part can be enough
+    for (const auto& string : {"3.4 GiB / 16.0 GiB", "Hello World Foo Bar Baz", "Kernel, reclaimable", "1 234 RPM"}) {
+        for (const auto& scale : {1.25F, 1.5F}) {
+            const auto TEXT         = CTextBuilder::begin()->text(string)->noEllipsize(true)->commence();
+            TEXT->m_impl->lastScale = scale;
+            TEXT->m_impl->setPangoFont();
+
+            const auto NATURAL = TEXT->preferredSize({0, 0}).value();
+
+            const auto row  = CRowLayoutBuilder::begin()->commence();
+            const auto CELL = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {0.25, 1.0}})->commence();
+            CELL->addChild(TEXT);
+            row->addChild(CELL);
+
+            // around where it starts to wrap, with cells a part of a pixel wider than what they get
+            for (double width = (NATURAL.x - 3) * 4; width < (NATURAL.x + 3) * 4; width += 1) {
+                const auto MEASURED = SP<IElement>{row}->preferredSize({width, 1000.0}, false).value();
+                g_positioner->position(row, {0.0, 0.0, width, MEASURED.y});
+
+                const auto NEEDED = TEXT->preferredSize({CELL->impl->position.w, 1000.0})->y;
+                EXPECT_GE(MEASURED.y, NEEDED) << string << ", scale " << scale << ", width " << width;
+            }
+        }
+    }
 }
