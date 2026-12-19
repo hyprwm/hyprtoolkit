@@ -4,8 +4,11 @@
 #include <hyprtoolkit/core/Backend.hpp>
 #include <hyprtoolkit/palette/Color.hpp>
 
+#include <core/BackendContext.hpp>
 #include <core/InternalBackend.hpp>
 #include <layout/Positioner.hpp>
+#include <renderer/RendererTexture.hpp>
+#include <resource/assetCache/TextCache.hpp>
 
 #include "../tricks/Tricks.hpp"
 #include "element/Element.hpp"
@@ -30,6 +33,74 @@ TEST(Element, text) {
     EXPECT_EQ(text->m_impl->parsedText, "Hello <u><span foreground=\"#ff0000ff\">link</span></u>! Hi <u><span foreground=\"#ff0000ff\">link2</span></u>!");
 
     text.reset();
+}
+
+class CDummyTexture final : public IRendererTexture {
+  public:
+    size_t id() override {
+        return 0;
+    }
+
+    eTextureType type() override {
+        return TEXTURE_GL;
+    }
+
+    void destroy() override {
+        ;
+    }
+
+    eImageFitMode fitMode() override {
+        return IMAGE_FIT_MODE_STRETCH;
+    }
+
+    Vector2D size() override {
+        return {10, 5};
+    }
+};
+
+static Asset::STextCacheKey cacheKeyOf(const SP<CTextElement>& text) {
+    return Asset::STextCacheKey::from(text->m_impl->resourceData());
+}
+
+TEST(Element, textCacheKeyCoversTheLook) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto a = CTextBuilder::begin()->text("Hello")->commence();
+    const auto b = CTextBuilder::begin()->text("Hello")->commence();
+    EXPECT_EQ(cacheKeyOf(a), cacheKeyOf(b));
+    EXPECT_EQ(cacheKeyOf(a).hash(), cacheKeyOf(b).hash());
+
+    b->rebuild()->fontSize(CFontSize{CFontSize::HT_FONT_H1})->commence();
+    EXPECT_NE(cacheKeyOf(a), cacheKeyOf(b));
+
+    b->rebuild()->fontSize(CFontSize{CFontSize::HT_FONT_TEXT})->color([] { return CHyprColor{1.F, 0.F, 0.F, 1.F}; })->commence();
+    EXPECT_NE(cacheKeyOf(a), cacheKeyOf(b));
+
+    // animated colors are tinted at paint, so all of them share one white texture
+    a->animateColor(SBezierAnimation{});
+    b->animateColor(SBezierAnimation{});
+    EXPECT_EQ(cacheKeyOf(a), cacheKeyOf(b));
+}
+
+TEST(Element, textWaitsOnAnIdenticalRender) {
+    Tests::Tricks::createBackendSupport();
+    g_backendServices = makeUnique<SBackendServices>(makeDefaultBackendServices());
+
+    const auto text  = CTextBuilder::begin()->text("Shared")->commence();
+    const auto entry = makeShared<Asset::CAssetCacheEntry>("text");
+    Asset::textCache()->cache(cacheKeyOf(text), entry);
+
+    text->m_impl->renderTex();
+    EXPECT_EQ(text->m_impl->pendingEntry, entry);
+    EXPECT_FALSE(text->m_impl->tex);
+
+    const SP<IRendererTexture> TEX = makeShared<CDummyTexture>();
+    entry->texDone(TEX);
+    EXPECT_EQ(text->m_impl->tex, TEX);
+    EXPECT_EQ(text->m_impl->size, Vector2D(10, 5));
+    EXPECT_FALSE(text->m_impl->pendingEntry);
+
+    g_backendServices.reset();
 }
 
 TEST(Element, textWithoutMarkupIsShownAsIs) {

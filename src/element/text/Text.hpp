@@ -8,8 +8,10 @@
 #include <atomic>
 
 #include "../../helpers/Memory.hpp"
+#include "../../helpers/Signal.hpp"
 #include "../../core/InternalBackend.hpp"
 #include "../../core/AnimatedVariable.hpp"
+#include "../../resource/assetCache/AssetCacheEntry.hpp"
 
 namespace Hyprtoolkit {
     struct STextData {
@@ -69,7 +71,8 @@ namespace Hyprtoolkit {
         SP<IRendererTexture>                                                                           oldTex; // while loading a new one
         PHLANIMVAR<CHyprColor>                                                                         color;
         SP<Hyprutils::Animation::SAnimationPropertyConfig>                                             colorAnimationConfig;
-        ASP<Hyprgraphics::CTextResource>                                                               resource;
+        SP<Asset::CAssetCacheEntry>                                                                    pendingEntry; // tex is coming from here
+        CHyprSignalListener                                                                            pendingEntryListener;
         Hyprutils::Math::Vector2D                                                                      size;
 
         Hyprutils::Math::Vector2D                                                                      lastCursorPos;
@@ -91,7 +94,9 @@ namespace Hyprtoolkit {
         void                                                                                           updateScale();
         void                                                                                           scheduleTexRefresh();
         void                                                                                           renderTex();
-        void                                                                                           postTexLoad();
+        void                                                                                           useCacheEntry(const SP<Asset::CAssetCacheEntry>& entry);
+        void                                                                                           postTexLoad(SP<Asset::CAssetCacheEntry> entry);
+        Hyprgraphics::CTextResource::STextResourceData                                                 resourceData();
         void                                                                                           parseText();
         void                                                                                           recheckTextBoxes();
         void                                                                                           onMouseDown();

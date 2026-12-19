@@ -11,6 +11,7 @@
 #include "../../window/ToolkitWindow.hpp"
 #include "../../layout/Positioner.hpp"
 #include "../../renderer/Renderer.hpp"
+#include "../../renderer/RendererTexture.hpp"
 #include "../../core/InternalBackend.hpp"
 #include "../../core/BackendContext.hpp"
 #include "../../core/Logger.hpp"
@@ -20,6 +21,7 @@
 #include "../Element.hpp"
 #include "../../helpers/UTF8.hpp"
 #include "../../resource/AsyncCallback.hpp"
+#include "../../resource/assetCache/TextCache.hpp"
 #include "Macros.hpp"
 
 using namespace Hyprtoolkit;
@@ -137,7 +139,7 @@ void CTextElement::paint() {
         textureToUse = m_impl->oldTex;
 
     if (!textureToUse) {
-        if (!m_impl->waitingForTex && !m_impl->resource)
+        if (!m_impl->waitingForTex && !m_impl->pendingEntry)
             m_impl->renderTex();
 
         // synchronous text is there already
@@ -149,7 +151,7 @@ void CTextElement::paint() {
 
     m_impl->updateScale();
     if (m_impl->needsTexRefresh) {
-        if (!m_impl->resource)
+        if (!m_impl->pendingEntry)
             m_impl->renderTex();
         textureToUse = m_impl->tex ? m_impl->tex : m_impl->oldTex;
     }
@@ -445,21 +447,10 @@ void STextImpl::scheduleTexRefresh() {
     needsTexRefresh = true;
 }
 
-void STextImpl::renderTex() {
-    oldTex          = tex;
-    needsTexRefresh = false;
+CTextResource::STextResourceData STextImpl::resourceData() {
+    const auto COLOR = colorAnimationEnabled ? CHyprColor{1.F, 1.F, 1.F, 1.F} : data.color();
 
-    ASSERT(!resource);
-
-    tex.reset();
-
-    waitingForTex = true;
-
-    self->impl->damageEntire();
-
-    const Vector2D MAX_SIZE = applyClampSize(self->impl->position.size()) * lastScale;
-    const auto     COLOR    = colorAnimationEnabled ? CHyprColor{1.F, 1.F, 1.F, 1.F} : data.color();
-    resource                = makeAtomicShared<CTextResource>(CTextResource::STextResourceData{
+    return CTextResource::STextResourceData{
         .text      = parsedText,
         .font      = data.fontFamily,
         .fontSize  = sc<size_t>(std::round(data.fontSize.ptSize() * lastScale)),
@@ -467,48 +458,92 @@ void STextImpl::renderTex() {
         .align     = data.align == HT_FONT_ALIGN_LEFT ?
             Hyprgraphics::CTextResource::TEXT_ALIGN_LEFT :
             (data.align == HT_FONT_ALIGN_CENTER ? Hyprgraphics::CTextResource::TEXT_ALIGN_CENTER : Hyprgraphics::CTextResource::TEXT_ALIGN_RIGHT),
-        .maxSize   = MAX_SIZE,
+        .maxSize   = applyClampSize(self->impl->position.size()) * lastScale,
         .ellipsize = !data.noEllipsize,
         .wrap      = data.noEllipsize,
-    });
+    };
+}
+
+static void uploadTextTexture(const SP<Asset::CAssetCacheEntry>& entry) {
+    entry->texDone(g_renderer->uploadTexture({.resource = entry->resource()}));
+}
+
+void STextImpl::renderTex() {
+    oldTex          = tex;
+    needsTexRefresh = false;
+
+    ASSERT(!pendingEntry);
+
+    tex.reset();
+
+    waitingForTex = true;
+
+    self->impl->damageEntire();
+
+    auto       resData = resourceData();
+    const auto KEY     = Asset::STextCacheKey::from(resData);
+
+    // a sync text can't wait on someone else's render, it only takes finished ones
+    if (const auto CACHED = data.async ? Asset::textCache()->getAny(KEY) : Asset::textCache()->get(KEY); CACHED) {
+        useCacheEntry(CACHED);
+        return;
+    }
 
     if (Env::isTrace()) {
         const std::string TEXT_SHORT = data.text.size() > 20 ? data.text.substr(0, 20) + "..." : data.text;
         g_logger->log(HT_LOG_TRACE, "TextImpl: scheduling rendering of text \"{}\", with the following params:\nfont: {}, fontSize: {}, maxSize: {}, ellipsize: {}, wrap: {}",
-                      TEXT_SHORT,                                                 //
-                      data.fontFamily,                                            //
-                      sc<size_t>(std::round(data.fontSize.ptSize() * lastScale)), //
-                      MAX_SIZE,                                                   //
-                      !data.noEllipsize,                                          //
-                      data.noEllipsize                                            //
+                      TEXT_SHORT,              //
+                      resData.font,            //
+                      resData.fontSize,        //
+                      resData.maxSize.value(), //
+                      resData.ellipsize,       //
+                      resData.wrap             //
         );
     }
 
-    ASP<IAsyncResource> resourceGeneric(resource);
+    const auto          RESOURCE = makeAtomicShared<CTextResource>(std::move(resData));
+    ASP<IAsyncResource> resourceGeneric(RESOURCE);
+
+    const auto          ENTRY = makeShared<Asset::CAssetCacheEntry>("text");
+    ENTRY->setResource(resourceGeneric);
+    Asset::textCache()->cache(KEY, ENTRY);
 
     if (!data.async) {
         g_asyncResourceGatherer->enqueue(resourceGeneric);
         g_asyncResourceGatherer->await(resourceGeneric);
-        postTexLoad();
+        uploadTextTexture(ENTRY);
     } else {
-        onResourceFinished(resourceGeneric, [this, self = self->impl->self, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
-            if (self.expired() || !lifetime)
+        // other texts may be waiting on the entry, so it's finished even if we're gone by then
+        onResourceFinished(resourceGeneric, [entry = WP<Asset::CAssetCacheEntry>{ENTRY}, lifetime = WP<SBackendLifetime>{g_backendServices->lifetime}] {
+            const auto ENTRY = entry.lock();
+            if (!ENTRY || !lifetime)
                 return;
 
-            postTexLoad();
+            uploadTextTexture(ENTRY);
         });
 
         g_asyncResourceGatherer->enqueue(resourceGeneric);
     }
+
+    useCacheEntry(ENTRY);
 }
 
-void STextImpl::postTexLoad() {
-    if (!resource)
+void STextImpl::useCacheEntry(const SP<Asset::CAssetCacheEntry>& entry) {
+    if (entry->status() != Asset::CACHE_ENTRY_PENDING) {
+        postTexLoad(entry);
         return;
+    }
 
-    ASP<IAsyncResource> resourceGeneric(resource);
-    size               = resource->m_asset.pixelSize;
-    tex                = g_renderer->uploadTexture({.resource = resourceGeneric});
+    pendingEntry         = entry;
+    pendingEntryListener = entry->m_events.done.listen([this] { postTexLoad(pendingEntry); });
+}
+
+void STextImpl::postTexLoad(SP<Asset::CAssetCacheEntry> entry) {
+    pendingEntry.reset();
+    pendingEntryListener.reset();
+
+    tex                = entry->tex();
+    size               = tex ? tex->size() : Vector2D{};
     renderColorAtPaint = colorAnimationEnabled;
     oldTex.reset();
     if (self->impl->window)
@@ -517,7 +552,7 @@ void STextImpl::postTexLoad() {
     if (Env::isTrace()) {
         const std::string TEXT_SHORT = data.text.size() > 20 ? data.text.substr(0, 20) + "..." : data.text;
 
-        if (size.x == 0 || size.y == 0 || !resourceGeneric->m_asset.cairoSurface)
+        if (size.x == 0 || size.y == 0)
             g_logger->log(HT_LOG_ERROR, "TextImpl: failed to render text \"{}\"!!!", TEXT_SHORT);
         else
             g_logger->log(HT_LOG_TRACE, "TextImpl: got a tex with size {} for text \"{}\"", size, TEXT_SHORT);
@@ -525,7 +560,6 @@ void STextImpl::postTexLoad() {
 
     waitingForTex = false;
     newTex        = true;
-    resource.reset();
 
     recheckTextBoxes();
 
