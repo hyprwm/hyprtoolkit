@@ -143,6 +143,10 @@ void IToolkitWindow::onPreRender() {
     for (const auto& e : needed) {
         g_positioner->repositionNeeded(e.lock());
     }
+
+    // what's under a still cursor might have moved, e.g. when scrolling
+    if (!needed.empty() && m_mouseInside)
+        updateFocus(m_mousePos);
 }
 
 bool IToolkitWindow::reachable(const WP<IElement>& el) const {
@@ -274,6 +278,7 @@ void IToolkitWindow::updateTooltipTarget(SP<IElement> el) {
 }
 
 void IToolkitWindow::mouseEnter(const Hyprutils::Math::Vector2D& local) {
+    m_mouseInside = true;
     updateFocus(local);
 
     if (m_mainHoverElement && m_mainHoverElement->m_el)
@@ -387,6 +392,7 @@ void IToolkitWindow::mouseAxis(const Input::SAxisEvent& ev) {
 void IToolkitWindow::mouseLeave() {
     // the release might never reach us
     m_mouseIsDown = false;
+    m_mouseInside = false;
 
     m_mainHoverElement.reset();
     m_hoveredElements.clear();

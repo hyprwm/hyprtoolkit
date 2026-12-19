@@ -88,6 +88,7 @@ namespace Hyprtoolkit {
         WP<IToolkitWindow>        m_self;
         Hyprutils::Math::Vector2D m_mousePos;
         bool                      m_mouseIsDown = false;
+        bool                      m_mouseInside = false;
 
         struct {
             Input::eMouseButton                   button = Input::MOUSE_BUTTON_UNKNOWN;

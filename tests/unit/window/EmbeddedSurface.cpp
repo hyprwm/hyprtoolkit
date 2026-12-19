@@ -504,6 +504,41 @@ TEST_F(CEmbeddedSurfaceTest, alwaysHoverLeavesBeforeEntering) {
     }
 }
 
+TEST_F(CEmbeddedSurfaceTest, hoverFollowsContentMovingUnderStillCursor) {
+    Tests::Tricks::createBackendSupport();
+    m_surface->resize({100, 100}, {100, 100}, 1.F);
+
+    std::vector<std::string> log;
+
+    const auto               scroll = CScrollAreaBuilder::begin()->scrollY(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
+    const auto               column = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    scroll->addChild(column);
+    m_surface->rootElement()->addChild(scroll);
+
+    for (const auto& name : {"A", "B", "C"}) {
+        const auto row = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 50}})->commence();
+        row->setReceivesMouse(true);
+        row->setMouseEnter([&log, name](const Vector2D&) { log.emplace_back(std::string{name} + " enter"); });
+        row->setMouseLeave([&log, name] { log.emplace_back(std::string{name} + " leave"); });
+        column->addChild(row);
+    }
+
+    m_surface->onPreRender();
+    m_surface->pointerEnter({50, 25});
+
+    // without the cursor moving
+    scroll->setScroll({0, 50});
+    m_surface->onPreRender();
+    EXPECT_EQ(log, (std::vector<std::string>{"A enter", "A leave", "B enter"}));
+
+    // nothing is hovered once it's gone
+    log.clear();
+    m_surface->pointerLeave();
+    scroll->setScroll({0, 0});
+    m_surface->onPreRender();
+    EXPECT_EQ(log, (std::vector<std::string>{"B leave"}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, leavingWithAButtonHeldDoesNotLockHover) {
     std::vector<std::string> log;
 
