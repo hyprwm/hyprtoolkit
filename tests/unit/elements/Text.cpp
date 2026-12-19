@@ -59,7 +59,7 @@ class CDummyTexture final : public IRendererTexture {
 };
 
 static Asset::STextCacheKey cacheKeyOf(const SP<CTextElement>& text) {
-    return Asset::STextCacheKey::from(text->m_impl->resourceData());
+    return text->m_impl->cacheKey(text->m_impl->resourceData());
 }
 
 TEST(Element, textCacheKeyCoversTheLook) {
@@ -80,6 +80,22 @@ TEST(Element, textCacheKeyCoversTheLook) {
     a->animateColor(SBezierAnimation{});
     b->animateColor(SBezierAnimation{});
     EXPECT_EQ(cacheKeyOf(a), cacheKeyOf(b));
+}
+
+TEST(Element, textCacheKeyOnlyKeysBoxesTheTextDoesntFit) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto a       = CTextBuilder::begin()->text("Hello World")->commence();
+    const auto b       = CTextBuilder::begin()->text("Hello World")->commence();
+    const auto NATURAL = a->preferredSize({0, 0}).value();
+
+    g_positioner->position(a, {0, 0, NATURAL.x + 50, NATURAL.y});
+    g_positioner->position(b, {0, 0, NATURAL.x + 80, NATURAL.y * 2});
+    EXPECT_EQ(cacheKeyOf(a), cacheKeyOf(b));
+
+    // ellipsized, which looks different
+    g_positioner->position(b, {0, 0, std::floor(NATURAL.x / 2), NATURAL.y});
+    EXPECT_NE(cacheKeyOf(a), cacheKeyOf(b));
 }
 
 TEST(Element, textWaitsOnAnIdenticalRender) {

@@ -464,6 +464,20 @@ CTextResource::STextResourceData STextImpl::resourceData() {
     };
 }
 
+Asset::STextCacheKey STextImpl::cacheKey(const CTextResource::STextResourceData& resData) {
+    auto key = Asset::STextCacheKey::from(resData);
+
+    // the texture is rendered at min(natural size, maxSize) per axis, so the
+    // size of a box the text fits in doesn't matter and mustn't split the cache
+    const auto NATURAL = naturalPixelSize();
+    if (NATURAL.x <= key.maxSize.x)
+        key.maxSize.x = -1;
+    if (NATURAL.y <= key.maxSize.y)
+        key.maxSize.y = -1;
+
+    return key;
+}
+
 static void uploadTextTexture(const SP<Asset::CAssetCacheEntry>& entry) {
     entry->texDone(g_renderer->uploadTexture({.resource = entry->resource()}));
 }
@@ -481,7 +495,7 @@ void STextImpl::renderTex() {
     self->impl->damageEntire();
 
     auto       resData = resourceData();
-    const auto KEY     = Asset::STextCacheKey::from(resData);
+    const auto KEY     = cacheKey(resData);
 
     // a sync text can't wait on someone else's render, it only takes finished ones
     if (const auto CACHED = data.async ? Asset::textCache()->getAny(KEY) : Asset::textCache()->get(KEY); CACHED) {
@@ -674,14 +688,25 @@ void STextImpl::onMouseMove() {
 }
 
 Vector2D STextImpl::naturalSize() {
+    const auto PIXELS = naturalPixelSize();
+    return Vector2D{std::ceil(PIXELS.x / lastScale), std::ceil(PIXELS.y / lastScale)};
+}
+
+Vector2D STextImpl::naturalPixelSize() {
     const auto LAYOUT = pangoData.layout;
+    const int  WIDTH  = pango_layout_get_width(LAYOUT);
+    const int  HEIGHT = pango_layout_get_height(LAYOUT);
     pango_layout_set_width(LAYOUT, -1);
     pango_layout_set_height(LAYOUT, -1);
 
     PangoRectangle ink, logical;
     pango_layout_get_pixel_extents(LAYOUT, &ink, &logical);
 
-    return Vector2D{std::ceil(logical.width / lastScale), std::ceil(logical.height / lastScale)};
+    // char boxes are read off this layout too
+    pango_layout_set_width(LAYOUT, WIDTH);
+    pango_layout_set_height(LAYOUT, HEIGHT);
+
+    return Vector2D{logical.width, logical.height};
 }
 
 bool STextImpl::boxChangeAffectsTexture(const Vector2D& oldBox, const Vector2D& newBox) {

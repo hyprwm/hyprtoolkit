@@ -13,6 +13,10 @@
 #include "../../core/AnimatedVariable.hpp"
 #include "../../resource/assetCache/AssetCacheEntry.hpp"
 
+namespace Hyprtoolkit::Asset {
+    struct STextCacheKey;
+}
+
 namespace Hyprtoolkit {
     struct STextData {
         std::string                              text;
@@ -97,12 +101,14 @@ namespace Hyprtoolkit {
         void                                                                                           useCacheEntry(const SP<Asset::CAssetCacheEntry>& entry);
         void                                                                                           postTexLoad(SP<Asset::CAssetCacheEntry> entry);
         Hyprgraphics::CTextResource::STextResourceData                                                 resourceData();
+        Asset::STextCacheKey                                                                           cacheKey(const Hyprgraphics::CTextResource::STextResourceData& resData);
         void                                                                                           parseText();
         void                                                                                           recheckTextBoxes();
         void                                                                                           onMouseDown();
         void                                                                                           onMouseMove();
         Hyprutils::Math::Vector2D                                                                      applyClampSize(Hyprutils::Math::Vector2D);
         Hyprutils::Math::Vector2D                                                                      naturalSize();
+        Hyprutils::Math::Vector2D                                                                      naturalPixelSize();
         bool boxChangeAffectsTexture(const Hyprutils::Math::Vector2D& oldBox, const Hyprutils::Math::Vector2D& newBox);
 
         friend class CTextboxElement;
