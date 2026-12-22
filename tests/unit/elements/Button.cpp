@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <hyprtoolkit/element/Button.hpp>
+#include <hyprtoolkit/element/Image.hpp>
 #include <hyprtoolkit/element/Null.hpp>
+#include <hyprtoolkit/element/Text.hpp>
 
 #include "../tricks/Tricks.hpp"
 #include "element/Element.hpp"
+#include "system/Icons.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
@@ -39,4 +42,26 @@ TEST(Element, buttonIsHiddenWithItsParent) {
 
     parent->setVisible(false);
     EXPECT_FALSE(label->impl->shown());
+}
+
+TEST(Element, buttonShowsTheIconInsteadOfTheLabel) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto missing = makeShared<CSystemIconDescription>();
+    const auto found   = makeShared<CSystemIconDescription>();
+    found->m_bestPath  = "/icons/document-open-recent-symbolic.svg";
+    found->m_scalable  = true;
+
+    const auto button     = CButtonBuilder::begin()->label("History")->icon(missing)->commence();
+    const auto background = button->impl->children.at(0);
+    const auto shows      = [&background]<typename T>() { return background->impl->children.size() == 1 && dynamicPointerCast<T>(background->impl->children.at(0)); };
+
+    // the theme doesn't have it
+    EXPECT_TRUE(shows.operator()<CTextElement>());
+
+    button->rebuild()->icon(found)->commence();
+    EXPECT_TRUE(shows.operator()<CImageElement>());
+
+    button->rebuild()->icon(missing)->commence();
+    EXPECT_TRUE(shows.operator()<CTextElement>());
 }

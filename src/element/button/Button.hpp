@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprtoolkit/element/Button.hpp>
+#include <hyprtoolkit/element/Image.hpp>
 #include <hyprtoolkit/element/Rectangle.hpp>
 #include <hyprtoolkit/element/Text.hpp>
 
@@ -10,6 +11,7 @@
 namespace Hyprtoolkit {
     struct SButtonData {
         std::string                                                            label      = "Click me";
+        SP<ISystemIconDescription>                                             icon       = nullptr;
         bool                                                                   markup     = true;
         bool                                                                   noBorder   = false;
         bool                                                                   noBg       = false;
@@ -30,8 +32,12 @@ namespace Hyprtoolkit {
         WP<CButtonElement>    self;
         SP<CRectangleElement> background;
         SP<CTextElement>      label;
+        SP<CImageElement>     image;
 
         bool                  labelChanged = true;
         bool                  hovered      = false;
+
+        // the icon if there is one, the label otherwise
+        void updateContent();
     };
 }

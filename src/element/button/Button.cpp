@@ -1,6 +1,9 @@
 #include "Button.hpp"
 
 #include <hyprtoolkit/palette/Palette.hpp>
+#include <hyprtoolkit/system/Icons.hpp>
+
+#include <cmath>
 
 #include "../../core/InternalBackend.hpp"
 #include "../../layout/Positioner.hpp"
@@ -12,7 +15,9 @@
 using namespace Hyprtoolkit;
 using namespace Hyprgraphics;
 
-constexpr double  BUTTON_PAD = 7;
+constexpr double BUTTON_PAD = 7;
+// of the font size, in points, so the icon is about as big as the text would be
+constexpr float   ICON_SCALE = 1.4F;
 
 static CHyprColor buttonColor(const SButtonImpl& impl) {
     if (impl.data.accent)
@@ -78,8 +83,8 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
         true);
     m_impl->label->setPositionFlag(HT_POSITION_FLAG_VCENTER, true);
 
-    m_impl->background->addChild(m_impl->label);
     m_impl->label->setMargin(BUTTON_PAD);
+    m_impl->updateContent();
 
     impl->m_externalEvents.mouseEnter.listenStatic([this](const Vector2D& pos) {
         if (!m_impl->data.enabled)
@@ -109,6 +114,39 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
     impl->grouped = true;
 }
 
+void SButtonImpl::updateContent() {
+    if (!data.icon || !data.icon->exists()) {
+        if (image)
+            background->removeChild(image);
+
+        image.reset();
+        background->insertChild(label, 0);
+        return;
+    }
+
+    background->removeChild(label);
+
+    // the padding is taken from the box
+    const double SIZE  = std::round(data.fontSize.ptSize() * ICON_SCALE) + (BUTTON_PAD * 2);
+    const float  ALPHA = data.enabled ? 1.F : 0.5F;
+
+    if (image) {
+        image->rebuild()->icon(data.icon)->a(ALPHA)->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {SIZE, SIZE}})->commence();
+        return;
+    }
+
+    image = CImageBuilder::begin()
+                ->icon(data.icon)
+                ->a(ALPHA)
+                ->fitMode(IMAGE_FIT_MODE_CONTAIN)
+                ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {SIZE, SIZE}})
+                ->commence();
+    image->setPositionMode(IElement::HT_POSITION_ABSOLUTE);
+    image->setPositionFlag(IElement::HT_POSITION_FLAG_CENTER, true);
+    image->setMargin(BUTTON_PAD);
+    background->addChild(image);
+}
+
 void CButtonElement::paint() {
     ;
 }
@@ -133,6 +171,7 @@ void CButtonElement::setEnabled(bool enabled) {
 
     m_impl->data.enabled = enabled;
     m_impl->label->recheckColor();
+    m_impl->updateContent();
 
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
@@ -177,6 +216,8 @@ void CButtonElement::replaceData(const SButtonData& data) {
         m_impl->data.alignText == HT_FONT_ALIGN_CENTER ? HT_POSITION_FLAG_CENTER : (m_impl->data.alignText == HT_FONT_ALIGN_RIGHT ? HT_POSITION_FLAG_RIGHT : HT_POSITION_FLAG_LEFT),
         true);
     m_impl->label->setPositionFlag(HT_POSITION_FLAG_VCENTER, true);
+
+    m_impl->updateContent();
 
     if (impl->window)
         impl->window->scheduleReposition(impl->self);
