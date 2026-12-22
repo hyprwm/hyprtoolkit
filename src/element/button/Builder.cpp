@@ -14,6 +14,11 @@ SP<CButtonBuilder> CButtonBuilder::label(std::string&& s) {
     return m_self.lock();
 }
 
+SP<CButtonBuilder> CButtonBuilder::icon(const SP<ISystemIconDescription>& x) {
+    m_data->icon = x;
+    return m_self.lock();
+}
+
 SP<CButtonBuilder> CButtonBuilder::markup(bool x) {
     m_data->markup = x;
     return m_self.lock();

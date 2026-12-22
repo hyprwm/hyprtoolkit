@@ -11,6 +11,8 @@
 
 namespace Hyprtoolkit {
 
+    class ISystemIconDescription;
+
     struct SButtonImpl;
     class CButtonElement;
     struct SButtonData;
@@ -21,6 +23,8 @@ namespace Hyprtoolkit {
 
         static Hyprutils::Memory::CSharedPointer<CButtonBuilder> begin();
         Hyprutils::Memory::CSharedPointer<CButtonBuilder>        label(std::string&&);
+        // shown instead of the label, if the icon theme has it. As big as the font
+        Hyprutils::Memory::CSharedPointer<CButtonBuilder>        icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
         // whether the label is markup, on by default
         Hyprutils::Memory::CSharedPointer<CButtonBuilder>        markup(bool);
         Hyprutils::Memory::CSharedPointer<CButtonBuilder>        noBorder(bool);
