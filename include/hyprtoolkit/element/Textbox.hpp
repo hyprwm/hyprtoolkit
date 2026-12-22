@@ -2,6 +2,7 @@
 
 #include "Element.hpp"
 #include "../types/SizeType.hpp"
+#include "../types/FontTypes.hpp"
 
 #include <hyprutils/memory/UniquePtr.hpp>
 #include <tuple>
@@ -26,6 +27,8 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        multiline(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        password(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        eyeIcon(bool);
+        // of the text and the placeholder
+        Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        fontSize(CFontSize&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        size(CDynamicSize&&);
 
         Hyprutils::Memory::CSharedPointer<CTextboxElement>        commence();

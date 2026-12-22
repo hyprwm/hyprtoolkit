@@ -33,6 +33,7 @@ CTextboxElement::CTextboxElement(const STextboxData& data) : IElement(), m_impl(
 void CTextboxElement::init() {
     m_impl->text = CTextBuilder::begin()
                        ->text(std::string{m_impl->data.text})
+                       ->fontSize(CFontSize{m_impl->data.fontSize})
                        ->color([] { return g_palette->m_colors.text; })
                        ->callback([this] {
                            if (impl->window)
@@ -43,6 +44,7 @@ void CTextboxElement::init() {
 
     m_impl->placeholder = CTextBuilder::begin()
                               ->text(std::string{m_impl->data.placeholder})
+                              ->fontSize(CFontSize{m_impl->data.fontSize})
                               ->color([] { return g_palette->m_colors.text.darken(0.4F); })
                               ->callback([this] {
                                   if (impl->window)
@@ -866,6 +868,10 @@ void CTextboxElement::replaceData(const STextboxData& data) {
 
     if (PLACEHOLDER_CHANGED)
         m_impl->placeholder->rebuild()->text(std::string{data.placeholder})->commence();
+
+    // there's no telling if it changed
+    m_impl->text->rebuild()->fontSize(CFontSize{data.fontSize})->commence();
+    m_impl->placeholder->rebuild()->fontSize(CFontSize{data.fontSize})->commence();
 
     m_impl->updateEyeIcon();
     m_impl->updateLabel();
