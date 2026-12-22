@@ -54,6 +54,11 @@ SP<CTextboxBuilder> CTextboxBuilder::eyeIcon(bool x) {
     return m_self.lock();
 }
 
+SP<CTextboxBuilder> CTextboxBuilder::fontSize(CFontSize&& x) {
+    m_data->fontSize = std::move(x);
+    return m_self.lock();
+}
+
 SP<CTextboxElement> CTextboxBuilder::commence() {
     if (m_element) {
         m_element->replaceData(*m_data);
