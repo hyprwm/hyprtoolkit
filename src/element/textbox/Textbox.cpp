@@ -475,6 +475,27 @@ void CTextboxElement::setText(std::string text) {
         impl->window->scheduleReposition(impl->self);
 }
 
+void CTextboxElement::insertText(const std::string& text) {
+    m_impl->removeSelectedText();
+
+    m_impl->data.text.insert(m_impl->inputState.cursor, text);
+    m_impl->inputState.cursor += text.length();
+    m_impl->updateLabel();
+}
+
+void CTextboxElement::eraseBackwards() {
+    if (!m_impl->hasSelect()) {
+        if (m_impl->inputState.cursor == 0)
+            return;
+
+        m_impl->inputState.selectBegin = m_impl->moveCharBackwards();
+        m_impl->inputState.selectEnd   = m_impl->inputState.cursor;
+    }
+
+    m_impl->removeSelectedText();
+    m_impl->updateLabel();
+}
+
 void CTextboxElement::setPassword(bool password) {
     if (password == m_impl->data.password)
         return;

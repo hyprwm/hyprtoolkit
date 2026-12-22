@@ -326,6 +326,32 @@ TEST(Element, textboxCallbackOnlyReportsUserEdits) {
     EXPECT_EQ(editedText, "xset");
 }
 
+TEST(Element, textboxEditsAtTheCursor) {
+    Tests::Tricks::createBackendSupport();
+
+    size_t     edits   = 0;
+    const auto textbox = CTextboxBuilder::begin()->defaultText("2+2")->onTextEdited([&](SP<CTextboxElement>, const std::string&) { ++edits; })->commence();
+
+    textbox->setSelection(1, 2);
+    textbox->insertText("×");
+    EXPECT_EQ(textbox->currentText(), "2×2");
+    EXPECT_EQ(textbox->cursorPos(), 3);
+
+    textbox->eraseBackwards();
+    EXPECT_EQ(textbox->currentText(), "22");
+    EXPECT_EQ(textbox->cursorPos(), 1);
+
+    textbox->setSelection(0, 2);
+    textbox->eraseBackwards();
+    EXPECT_EQ(textbox->currentText(), "");
+
+    // nothing before the cursor
+    textbox->eraseBackwards();
+    EXPECT_EQ(textbox->currentText(), "");
+
+    EXPECT_EQ(edits, 0);
+}
+
 // a single-line textbox vertically centers its text, so the selection highlight must be
 // centered too. regression test for the highlight sitting above the glyphs.
 TEST(Element, textboxSingleLineSelectionVCentered) {
