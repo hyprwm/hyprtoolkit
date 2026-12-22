@@ -59,6 +59,9 @@ namespace Hyprtoolkit {
         void                                               setSelection(size_t begin, size_t end);
         void                                               selectAll();
         void                                               setText(std::string text);
+        // like typing and backspace, at the cursor or over the selection. These don't call onTextEdited
+        void                                               insertText(const std::string& text);
+        void                                               eraseBackwards();
         void                                               setPassword(bool password);
 
       private:
