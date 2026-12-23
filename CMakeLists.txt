@@ -221,6 +221,10 @@ if(BUILD_TESTING)
   target_link_libraries(textGrid PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests textGrid)
 
+  add_executable(idle "tests/Idle.cpp")
+  target_link_libraries(idle PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests idle)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
