@@ -45,6 +45,13 @@ std::expected<SP<IIdleNotification>, eIdleError> IBackend::createIdleNotificatio
     return g_waylandPlatform->createIdleNotification(timeout, options);
 }
 
+std::expected<SP<IForeignToplevelWatcher>, eForeignToplevelError> IBackend::createForeignToplevelWatcher() {
+    if (!g_waylandPlatform)
+        return std::unexpected(FOREIGN_TOPLEVEL_ERROR_UNSUPPORTED);
+
+    return g_waylandPlatform->createForeignToplevelWatcher();
+}
+
 SP<CRepeatingTimer> IBackend::addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn) {
     auto timer    = SP<CRepeatingTimer>(new CRepeatingTimer(interval, std::move(fn)));
     timer->m_self = timer;

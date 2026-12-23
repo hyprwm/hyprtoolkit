@@ -5,6 +5,7 @@
 #include <hyprtoolkit/core/Input.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
 #include <hyprtoolkit/core/Idle.hpp>
+#include <hyprtoolkit/core/ForeignToplevel.hpp>
 #include <hyprtoolkit/core/Screencopy.hpp>
 #include <hyprtoolkit/core/SessionLock.hpp>
 
@@ -38,6 +39,7 @@
 #include <ext-image-copy-capture-v1.hpp>
 #include <ext-idle-notify-v1.hpp>
 #include <idle-inhibit-unstable-v1.hpp>
+#include <wlr-foreign-toplevel-management-unstable-v1.hpp>
 
 #include <aquamarine/allocator/GBM.hpp>
 #include <aquamarine/backend/Misc.hpp>
@@ -52,6 +54,7 @@ namespace Hyprtoolkit {
     class CWaylandSessionLockState;
     class CWaylandScreencopySession;
     class CWaylandIdleNotification;
+    class CWaylandForeignToplevelWatcher;
     class CWaylandDataOffer;
     class CWaylandDragSource;
     class IDragSource;
@@ -112,6 +115,9 @@ namespace Hyprtoolkit {
 
         std::expected<SP<IIdleNotification>, eIdleError>        createIdleNotification(const TimerDuration& timeout, const SIdleNotificationOptions& options);
 
+        // foreign toplevels
+        std::expected<SP<IForeignToplevelWatcher>, eForeignToplevelError> createForeignToplevelWatcher();
+
         // dmabuf formats
         std::vector<Aquamarine::SDRMFormat> m_dmabufFormats;
 
@@ -156,6 +162,9 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CWaylandDataOffer>                      currentOffer;
             Hyprutils::Memory::CSharedPointer<CCWlDataSource>                         currentSource;
             std::vector<SClipboardOffer>                                              currentSourceOffers;
+
+            // bound per watcher, every bind gets told about every window
+            std::optional<uint32_t> foreignToplevelMgrName;
 
             // control
             bool initialized  = false;
@@ -216,6 +225,9 @@ namespace Hyprtoolkit {
         std::vector<WP<CWaylandScreencopySession>> m_screencopySessions;
 
         std::vector<WP<CWaylandIdleNotification>>  m_idleNotifications;
+
+        // each with its own manager
+        std::vector<WP<CWaylandForeignToplevelWatcher>> m_foreignToplevelWatchers;
 
         // the drag over one of our surfaces, if any
         struct {
