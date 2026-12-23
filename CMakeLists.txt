@@ -160,6 +160,7 @@ protocolnew("unstable/keyboard-shortcuts-inhibit" "keyboard-shortcuts-inhibit-un
 protocolnew("unstable/xdg-decoration" "xdg-decoration-unstable-v1" false)
 protocolnew("staging/ext-idle-notify" "ext-idle-notify-v1" false)
 protocolnew("unstable/idle-inhibit" "idle-inhibit-unstable-v1" false)
+protocolnew("protocols" "wlr-foreign-toplevel-management-unstable-v1" true)
 
 # Tests
 if(BUILD_TESTING)

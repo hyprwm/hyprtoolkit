@@ -12,6 +12,7 @@
 #include "LogTypes.hpp"
 #include "BackendServices.hpp"
 #include "Idle.hpp"
+#include "ForeignToplevel.hpp"
 #include "Screencopy.hpp"
 #include "SessionLock.hpp"
 #include "../palette/Palette.hpp"
@@ -133,6 +134,13 @@ namespace Hyprtoolkit {
         */
         std::expected<Hyprutils::Memory::CSharedPointer<IIdleNotification>, eIdleError> createIdleNotification(const TimerDuration&            timeout,
                                                                                                                const SIdleNotificationOptions& options = {});
+
+        /*
+            Watch the windows of all apps, e.g. which one is focused.
+            Keep the pointer, dropping it stops watching.
+            Never supported by embedded backends.
+        */
+        std::expected<Hyprutils::Memory::CSharedPointer<IForeignToplevelWatcher>, eForeignToplevelError> createForeignToplevelWatcher();
 
         struct {
             /*

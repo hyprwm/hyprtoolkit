@@ -16,6 +16,7 @@
 #include "../../output/WaylandOutput.hpp"
 #include "../../screencopy/WaylandScreencopySession.hpp"
 #include "../../idle/WaylandIdleNotification.hpp"
+#include "../../toplevel/WaylandForeignToplevel.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
 #include "../../helpers/Clipboard.hpp"
 #include "../../dnd/WaylandDataOffer.hpp"
@@ -169,10 +170,15 @@ bool CWaylandPlatform::attempt() {
             m_waylandState.idleNotifier = makeShared<CCExtIdleNotifierV1>(BIND(&ext_idle_notifier_v1_interface, 2));
         } else if (NAME == zwp_idle_inhibit_manager_v1_interface.name) {
             m_waylandState.idleInhibitMgr = makeShared<CCZwpIdleInhibitManagerV1>(BIND(&zwp_idle_inhibit_manager_v1_interface, 1));
+        } else if (NAME == zwlr_foreign_toplevel_manager_v1_interface.name) {
+            m_waylandState.foreignToplevelMgrName = id;
         }
     });
     m_waylandState.registry->setGlobalRemove([this](CCWlRegistry* r, uint32_t id) {
         TRACE(g_logger->log(HT_LOG_TRACE, "Global {} removed", id));
+
+        if (m_waylandState.foreignToplevelMgrName == id)
+            m_waylandState.foreignToplevelMgrName.reset();
 
         if (m_sessionLockState)
             m_sessionLockState->onOutputRemoved(id);
@@ -252,6 +258,11 @@ void CWaylandPlatform::releaseProxies() {
     for (const auto& n : m_idleNotifications) {
         if (const auto notification = n.lock())
             notification->releaseWayland();
+    }
+
+    for (const auto& w : m_foreignToplevelWatchers) {
+        if (const auto watcher = w.lock())
+            watcher->releaseWayland();
     }
 
     // apps can keep drag offers and sources around
@@ -1203,6 +1214,23 @@ std::expected<SP<IIdleNotification>, eIdleError> CWaylandPlatform::createIdleNot
     m_idleNotifications.emplace_back(NOTIFICATION);
 
     return NOTIFICATION;
+}
+
+std::expected<SP<IForeignToplevelWatcher>, eForeignToplevelError> CWaylandPlatform::createForeignToplevelWatcher() {
+    if (!m_waylandState.foreignToplevelMgrName) {
+        g_logger->log(HT_LOG_ERROR, "No foreign toplevel support. Does your compositor support wlr-foreign-toplevel-management?");
+        return std::unexpected(FOREIGN_TOPLEVEL_ERROR_UNSUPPORTED);
+    }
+
+    // v1 has everything we look at
+    const auto MANAGER = rc<wl_proxy*>(
+        wl_registry_bind(rc<wl_registry*>(m_waylandState.registry->resource()), *m_waylandState.foreignToplevelMgrName, &zwlr_foreign_toplevel_manager_v1_interface, 1));
+    const auto WATCHER = makeShared<CWaylandForeignToplevelWatcher>(makeShared<CCZwlrForeignToplevelManagerV1>(MANAGER));
+
+    std::erase_if(m_foreignToplevelWatchers, [](const auto& w) { return !w; });
+    m_foreignToplevelWatchers.emplace_back(WATCHER);
+
+    return WATCHER;
 }
 
 SP<Aquamarine::IBuffer> CWaylandPlatform::allocateCaptureBuffer(const Vector2D& size, const Aquamarine::SDRMFormat& format) {
