@@ -48,9 +48,10 @@ class CTextureTest : public testing::Test {
     }
 
     void expectPixel(const SP<IRendererTexture>& tex, const Vector2D& pos, const std::array<uint8_t, 4>& bgra) {
-        // reading back ignores the swizzle
-        const auto PIXELS = g_renderer->readTexture(tex, {pos, {1, 1}});
-        EXPECT_TRUE(std::ranges::equal(PIXELS, bgra)) << pos.x << ", " << pos.y;
+        // reading back follows the swizzle
+        const auto                   PIXELS = g_renderer->readTexture(tex, {pos, {1, 1}});
+        const std::array<uint8_t, 4> RGBA   = {bgra[2], bgra[1], bgra[0], bgra[3]};
+        EXPECT_TRUE(std::ranges::equal(PIXELS, RGBA)) << pos.x << ", " << pos.y;
     }
 
     // as if the gatherer had it done
