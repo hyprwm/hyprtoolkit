@@ -11,6 +11,7 @@
 
 #include "LogTypes.hpp"
 #include "BackendServices.hpp"
+#include "Idle.hpp"
 #include "Screencopy.hpp"
 #include "SessionLock.hpp"
 #include "../palette/Palette.hpp"
@@ -124,6 +125,14 @@ namespace Hyprtoolkit {
         */
         std::expected<Hyprutils::Memory::CSharedPointer<IScreencopySession>, eScreencopyError> createScreencopySession(const Hyprutils::Memory::CSharedPointer<IOutput>& output,
                                                                                                                        const SScreencopyOptions& options = {});
+
+        /*
+            Get notified when the user has been idle for the timeout, and when they're back.
+            Keep the pointer, dropping it stops the notifications.
+            Never supported by embedded backends.
+        */
+        std::expected<Hyprutils::Memory::CSharedPointer<IIdleNotification>, eIdleError> createIdleNotification(const TimerDuration&            timeout,
+                                                                                                               const SIdleNotificationOptions& options = {});
 
         struct {
             /*

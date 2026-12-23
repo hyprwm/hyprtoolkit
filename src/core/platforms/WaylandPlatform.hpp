@@ -4,6 +4,7 @@
 #include <hyprtoolkit/core/BackendServices.hpp>
 #include <hyprtoolkit/core/Input.hpp>
 #include <hyprtoolkit/core/Timer.hpp>
+#include <hyprtoolkit/core/Idle.hpp>
 #include <hyprtoolkit/core/Screencopy.hpp>
 #include <hyprtoolkit/core/SessionLock.hpp>
 
@@ -35,6 +36,7 @@
 #include <xdg-decoration-unstable-v1.hpp>
 #include <ext-image-capture-source-v1.hpp>
 #include <ext-image-copy-capture-v1.hpp>
+#include <ext-idle-notify-v1.hpp>
 
 #include <aquamarine/allocator/GBM.hpp>
 #include <aquamarine/backend/Misc.hpp>
@@ -48,6 +50,7 @@ namespace Hyprtoolkit {
     class CWaylandOutput;
     class CWaylandSessionLockState;
     class CWaylandScreencopySession;
+    class CWaylandIdleNotification;
     class CWaylandDataOffer;
     class CWaylandDragSource;
     class IDragSource;
@@ -106,6 +109,8 @@ namespace Hyprtoolkit {
         SP<Aquamarine::IBuffer>                                 allocateCaptureBuffer(const Hyprutils::Math::Vector2D& size, const Aquamarine::SDRMFormat& format);
         bool                                                    isOurDevice(dev_t device) const;
 
+        std::expected<SP<IIdleNotification>, eIdleError>        createIdleNotification(const TimerDuration& timeout, const SIdleNotificationOptions& options);
+
         // dmabuf formats
         std::vector<Aquamarine::SDRMFormat> m_dmabufFormats;
 
@@ -142,6 +147,7 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCExtOutputImageCaptureSourceManagerV1> captureSourceMgr;
             Hyprutils::Memory::CSharedPointer<CCExtImageCopyCaptureManagerV1>         copyCaptureMgr;
             Hyprutils::Memory::CSharedPointer<CCZxdgOutputManagerV1>                  xdgOutputMgr;
+            Hyprutils::Memory::CSharedPointer<CCExtIdleNotifierV1>                    idleNotifier;
             Hyprutils::Memory::CSharedPointer<CCWlDataDeviceManager>                  dataDeviceManager;
             Hyprutils::Memory::CSharedPointer<CCWlDataDevice>                         dataDevice;
             std::vector<Hyprutils::Memory::CSharedPointer<CWaylandDataOffer>>         pendingOffers;
@@ -206,6 +212,8 @@ namespace Hyprtoolkit {
         WP<CWaylandSessionLockState>               m_sessionLockState;
 
         std::vector<WP<CWaylandScreencopySession>> m_screencopySessions;
+
+        std::vector<WP<CWaylandIdleNotification>>  m_idleNotifications;
 
         // the drag over one of our surfaces, if any
         struct {
