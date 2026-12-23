@@ -38,6 +38,13 @@ std::expected<SP<IScreencopySession>, eScreencopyError> IBackend::createScreenco
     return g_waylandPlatform->createScreencopySession(output, options);
 }
 
+std::expected<SP<IIdleNotification>, eIdleError> IBackend::createIdleNotification(const TimerDuration& timeout, const SIdleNotificationOptions& options) {
+    if (!g_waylandPlatform)
+        return std::unexpected(IDLE_ERROR_UNSUPPORTED);
+
+    return g_waylandPlatform->createIdleNotification(timeout, options);
+}
+
 SP<CRepeatingTimer> IBackend::addRepeatingTimer(const TimerDuration& interval, std::function<void()>&& fn) {
     auto timer    = SP<CRepeatingTimer>(new CRepeatingTimer(interval, std::move(fn)));
     timer->m_self = timer;

@@ -15,6 +15,7 @@
 #include "../../window/WaylandLockSurface.hpp"
 #include "../../output/WaylandOutput.hpp"
 #include "../../screencopy/WaylandScreencopySession.hpp"
+#include "../../idle/WaylandIdleNotification.hpp"
 #include "../../sessionLock/WaylandSessionLock.hpp"
 #include "../../helpers/Clipboard.hpp"
 #include "../../dnd/WaylandDataOffer.hpp"
@@ -163,6 +164,9 @@ bool CWaylandPlatform::attempt() {
             m_waylandState.captureSourceMgr = makeShared<CCExtOutputImageCaptureSourceManagerV1>(BIND(&ext_output_image_capture_source_manager_v1_interface, 1));
         } else if (NAME == ext_image_copy_capture_manager_v1_interface.name) {
             m_waylandState.copyCaptureMgr = makeShared<CCExtImageCopyCaptureManagerV1>(BIND(&ext_image_copy_capture_manager_v1_interface, 1));
+        } else if (NAME == ext_idle_notifier_v1_interface.name) {
+            // get_input_idle_notification is v2
+            m_waylandState.idleNotifier = makeShared<CCExtIdleNotifierV1>(BIND(&ext_idle_notifier_v1_interface, 2));
         }
     });
     m_waylandState.registry->setGlobalRemove([this](CCWlRegistry* r, uint32_t id) {
@@ -241,6 +245,11 @@ void CWaylandPlatform::releaseProxies() {
     for (const auto& s : m_screencopySessions) {
         if (const auto session = s.lock())
             session->releaseWayland();
+    }
+
+    for (const auto& n : m_idleNotifications) {
+        if (const auto notification = n.lock())
+            notification->releaseWayland();
     }
 
     // apps can keep drag offers and sources around
@@ -1168,6 +1177,30 @@ std::expected<SP<IScreencopySession>, eScreencopyError> CWaylandPlatform::create
     m_screencopySessions.emplace_back(SESSION);
 
     return SESSION;
+}
+
+std::expected<SP<IIdleNotification>, eIdleError> CWaylandPlatform::createIdleNotification(const TimerDuration& timeout, const SIdleNotificationOptions& options) {
+    if (!m_waylandState.idleNotifier) {
+        g_logger->log(HT_LOG_ERROR, "No idle notification support. Does your compositor support ext-idle-notify?");
+        return std::unexpected(IDLE_ERROR_UNSUPPORTED);
+    }
+
+    // get_input_idle_notification is v2
+    if (options.ignoreInhibitors && m_waylandState.idleNotifier->version() < 2) {
+        g_logger->log(HT_LOG_ERROR, "Idle notifications ignoring inhibitors need ext-idle-notify v2");
+        return std::unexpected(IDLE_ERROR_UNSUPPORTED);
+    }
+
+    const auto MS   = sc<uint32_t>(std::clamp<int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count(), 0, UINT32_MAX));
+    const auto SEAT = m_waylandState.seat->resource();
+    const auto WL_NOTIFICATION =
+        options.ignoreInhibitors ? m_waylandState.idleNotifier->sendGetInputIdleNotification(MS, SEAT) : m_waylandState.idleNotifier->sendGetIdleNotification(MS, SEAT);
+    const auto NOTIFICATION = makeShared<CWaylandIdleNotification>(makeShared<CCExtIdleNotificationV1>(WL_NOTIFICATION));
+
+    std::erase_if(m_idleNotifications, [](const auto& n) { return !n; });
+    m_idleNotifications.emplace_back(NOTIFICATION);
+
+    return NOTIFICATION;
 }
 
 SP<Aquamarine::IBuffer> CWaylandPlatform::allocateCaptureBuffer(const Vector2D& size, const Aquamarine::SDRMFormat& format) {
