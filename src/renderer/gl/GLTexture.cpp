@@ -51,12 +51,17 @@ CGLTexture::~CGLTexture() {
 }
 
 void CGLTexture::upload() {
-    const auto BUFFER = m_resource->m_asset.buffer;
+    const auto BUFFER     = m_resource->m_asset.buffer;
+    const auto PIXEL_SIZE = m_resource->m_asset.pixelSize;
 
     m_resource.reset();
 
     if (!BUFFER) {
-        g_logger->log(HT_LOG_ERROR, "Resource invalid: failed to load, renderer will ignore");
+        // empty text has no pixels, but is still as tall as a line. Without a size, it failed
+        if (PIXEL_SIZE == Vector2D{})
+            g_logger->log(HT_LOG_ERROR, "Resource invalid: failed to load, renderer will ignore");
+
+        m_size = PIXEL_SIZE;
         allocate();
         m_type = TEXTURE_INVALID;
         return;
