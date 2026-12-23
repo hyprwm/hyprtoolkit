@@ -37,6 +37,7 @@
 #include <ext-image-capture-source-v1.hpp>
 #include <ext-image-copy-capture-v1.hpp>
 #include <ext-idle-notify-v1.hpp>
+#include <idle-inhibit-unstable-v1.hpp>
 
 #include <aquamarine/allocator/GBM.hpp>
 #include <aquamarine/backend/Misc.hpp>
@@ -148,6 +149,7 @@ namespace Hyprtoolkit {
             Hyprutils::Memory::CSharedPointer<CCExtImageCopyCaptureManagerV1>         copyCaptureMgr;
             Hyprutils::Memory::CSharedPointer<CCZxdgOutputManagerV1>                  xdgOutputMgr;
             Hyprutils::Memory::CSharedPointer<CCExtIdleNotifierV1>                    idleNotifier;
+            Hyprutils::Memory::CSharedPointer<CCZwpIdleInhibitManagerV1>              idleInhibitMgr;
             Hyprutils::Memory::CSharedPointer<CCWlDataDeviceManager>                  dataDeviceManager;
             Hyprutils::Memory::CSharedPointer<CCWlDataDevice>                         dataDevice;
             std::vector<Hyprutils::Memory::CSharedPointer<CWaylandDataOffer>>         pendingOffers;

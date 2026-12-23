@@ -17,6 +17,7 @@
 #include <text-input-unstable-v3.hpp>
 #include <linux-drm-syncobj-v1.hpp>
 #include <keyboard-shortcuts-inhibit-unstable-v1.hpp>
+#include <idle-inhibit-unstable-v1.hpp>
 #include <xdg-decoration-unstable-v1.hpp>
 
 #include <chrono>
@@ -58,6 +59,7 @@ namespace Hyprtoolkit {
         virtual void                      resetIM();
         virtual void                      onPreRender();
         virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
+        virtual void                      setIdleInhibit(bool inhibit);
         void                              releaseWayland();
 
         // this, or one of its popups, nested ones too
@@ -77,14 +79,18 @@ namespace Hyprtoolkit {
         void         prepareExplicit(SP<CWaylandBuffer>);
         void         submitExplicit(SP<CWaylandBuffer>);
 
+        void         updateIdleInhibitor();
+
         float        m_fractionalScale = 1.0;
 
         bool         m_open                  = false;
         bool         m_ignoreNextButtonEvent = false;
+        bool         m_inhibitIdle           = false;
 
         struct {
             SP<CCWlSurface>                         surface;
             SP<CCZwpKeyboardShortcutsInhibitorV1>   shortcutsInhibitor;
+            SP<CCZwpIdleInhibitorV1>                idleInhibitor;
             SP<CCXdgSurface>                        xdgSurface;
             SP<CCXdgToplevel>                       xdgToplevel;
             SP<CCZxdgToplevelDecorationV1>          xdgDecoration;

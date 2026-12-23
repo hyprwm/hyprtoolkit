@@ -260,6 +260,28 @@ SP<IWindow> IWaylandWindow::openPopup(const SWindowCreationData& data) {
     return x;
 }
 
+void IWaylandWindow::setIdleInhibit(bool inhibit) {
+    m_inhibitIdle = inhibit;
+    updateIdleInhibitor();
+}
+
+void IWaylandWindow::updateIdleInhibitor() {
+    if (!m_inhibitIdle) {
+        m_waylandState.idleInhibitor.reset();
+        return;
+    }
+
+    if (m_waylandState.idleInhibitor || !m_waylandState.surface)
+        return;
+
+    if (!g_waylandPlatform->m_waylandState.idleInhibitMgr) {
+        g_logger->log(HT_LOG_ERROR, "No idle inhibit support. Does your compositor support idle-inhibit?");
+        return;
+    }
+
+    m_waylandState.idleInhibitor = makeShared<CCZwpIdleInhibitorV1>(g_waylandPlatform->m_waylandState.idleInhibitMgr->sendCreateInhibitor(m_waylandState.surface->resource()));
+}
+
 void IWaylandWindow::releaseWayland() {
     // popup close() erases itself from m_popups
     const auto popups = m_popups;

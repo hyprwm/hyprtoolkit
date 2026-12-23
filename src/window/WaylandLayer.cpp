@@ -48,6 +48,8 @@ void CWaylandLayer::open() {
             return;
         }
 
+        updateIdleInhibitor();
+
         auto inputRegion = makeShared<CCWlRegion>(g_waylandPlatform->m_waylandState.compositor->sendCreateRegion());
         inputRegion->sendAdd(0, 0, INT32_MAX, INT32_MAX);
 

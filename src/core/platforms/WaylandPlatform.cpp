@@ -167,6 +167,8 @@ bool CWaylandPlatform::attempt() {
         } else if (NAME == ext_idle_notifier_v1_interface.name) {
             // get_input_idle_notification is v2
             m_waylandState.idleNotifier = makeShared<CCExtIdleNotifierV1>(BIND(&ext_idle_notifier_v1_interface, 2));
+        } else if (NAME == zwp_idle_inhibit_manager_v1_interface.name) {
+            m_waylandState.idleInhibitMgr = makeShared<CCZwpIdleInhibitManagerV1>(BIND(&zwp_idle_inhibit_manager_v1_interface, 1));
         }
     });
     m_waylandState.registry->setGlobalRemove([this](CCWlRegistry* r, uint32_t id) {
