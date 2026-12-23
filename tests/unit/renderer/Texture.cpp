@@ -3,6 +3,7 @@
 #include <array>
 #include <fcntl.h>
 
+#include <hyprgraphics/resource/resources/TextResource.hpp>
 #include <hyprutils/os/FileDescriptor.hpp>
 
 #include <core/InternalBackend.hpp>
@@ -50,6 +51,19 @@ class CTextureTest : public testing::Test {
         // reading back ignores the swizzle
         const auto PIXELS = g_renderer->readTexture(tex, {pos, {1, 1}});
         EXPECT_TRUE(std::ranges::equal(PIXELS, bgra)) << pos.x << ", " << pos.y;
+    }
+
+    // as if the gatherer had it done
+    static SP<IRendererTexture> upload(ASP<Hyprgraphics::IAsyncResource> resource) {
+        resource->render();
+        resource->m_ready = true;
+
+        return g_renderer->uploadTexture({.resource = resource});
+    }
+
+    static SP<IRendererTexture> uploadText(std::string&& text) {
+        const auto TEXT = makeAtomicShared<Hyprgraphics::CTextResource>(Hyprgraphics::CTextResource::STextResourceData{.text = std::move(text)});
+        return upload(ASP<Hyprgraphics::IAsyncResource>(TEXT));
     }
 
     CFileDescriptor  m_fd;
@@ -135,4 +149,24 @@ TEST_F(CTextureTest, tooBigIsRefused) {
     auto         buffer = CPixelBuffer::create(std::vector<uint8_t>(WIDTH * 4), Vector2D{sc<double>(WIDTH), 1.0}, PIXEL_FORMAT_ARGB8888).value();
 
     EXPECT_FALSE(g_renderer->createTexture(*buffer));
+}
+
+TEST_F(CTextureTest, emptyTextIsAsTallAsALine) {
+    const auto EMPTY = uploadText("");
+    const auto LINE  = uploadText("a");
+
+    ASSERT_GT(LINE->size().y, 0);
+    EXPECT_EQ(EMPTY->size(), Vector2D(0.0, LINE->size().y));
+}
+
+TEST_F(CTextureTest, failedResourcesHaveNoSize) {
+    class CFailedResource : public Hyprgraphics::IAsyncResource {
+      public:
+        void render() override {
+            ;
+        }
+    };
+
+    const auto FAILED = makeAtomicShared<CFailedResource>();
+    EXPECT_EQ(upload(ASP<Hyprgraphics::IAsyncResource>(FAILED))->size(), Vector2D{});
 }
