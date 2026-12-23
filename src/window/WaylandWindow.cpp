@@ -43,6 +43,8 @@ void CWaylandWindow::open() {
         return;
     }
 
+    updateIdleInhibitor();
+
     if (m_creationData.inhibitShortcuts && g_waylandPlatform->m_waylandState.shortcutsInhibitMgr && g_waylandPlatform->m_waylandState.seat)
         m_waylandState.shortcutsInhibitor = makeShared<CCZwpKeyboardShortcutsInhibitorV1>(
             g_waylandPlatform->m_waylandState.shortcutsInhibitMgr->sendInhibitShortcuts(m_waylandState.surface->resource(), g_waylandPlatform->m_waylandState.seat->resource()));

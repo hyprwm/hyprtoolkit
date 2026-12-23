@@ -146,6 +146,10 @@ namespace Hyprtoolkit {
         // persists across close() / open(). no-op for layer, lock, popup.
         virtual void setFullscreen(bool fullscreen) {}
 
+        // keep the session from going idle, e.g. the screen from locking, while this window is visible.
+        // persists across close() / open().
+        virtual void setIdleInhibit(bool inhibit) {}
+
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> resized;

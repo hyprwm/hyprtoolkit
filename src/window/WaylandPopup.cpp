@@ -44,6 +44,8 @@ void CWaylandPopup::open() {
         return;
     }
 
+    updateIdleInhibitor();
+
     m_waylandState.xdgSurface = makeShared<CCXdgSurface>(g_waylandPlatform->m_waylandState.xdg->sendGetXdgSurface(m_waylandState.surface->resource()));
 
     if (!m_waylandState.xdgSurface->resource()) {
