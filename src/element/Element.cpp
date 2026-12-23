@@ -562,6 +562,12 @@ void SElementInternalData::attachChild(SP<IElement> child, size_t index) {
         window->scheduleReposition(child);
 }
 
+void SElementInternalData::adoptChildren() {
+    for (const auto& child : children) {
+        child->impl->parent = self;
+    }
+}
+
 void SElementInternalData::damageEntire() {
     if (!window)
         return;

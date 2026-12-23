@@ -17,6 +17,8 @@ SP<CSliderElement> CSliderElement::create(const SSliderData& data) {
     auto p          = SP<CSliderElement>(new CSliderElement(data));
     p->impl->self   = p;
     p->m_impl->self = p;
+    // the constructor adds children, before there was a self
+    p->impl->adoptChildren();
     return p;
 }
 

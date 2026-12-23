@@ -30,3 +30,15 @@ TEST(Element, progressBarRebuildSizesIndeterminatePulse) {
     g_positioner->positionChildren(root);
     EXPECT_NEAR(foreground->impl->position.w, 60.F, 0.1F);
 }
+
+// its bar is added in the constructor, it has to know its parent to hide with it
+TEST(Element, progressBarHidesWithItsParent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto parent = CNullBuilder::begin()->commence();
+    const auto bar    = CProgressBarBuilder::begin()->commence();
+    parent->addChild(bar);
+    parent->setVisible(false);
+
+    bar->impl->breadthfirst([](SP<IElement> e) { EXPECT_FALSE(e->impl->shown()); });
+}

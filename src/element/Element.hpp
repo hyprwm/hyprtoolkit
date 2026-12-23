@@ -106,6 +106,7 @@ namespace Hyprtoolkit {
         void                      breadthfirst(const std::function<void(SP<IElement>)>& fn);
         void                      setWindow(SP<IToolkitWindow> w);
         void                      attachChild(SP<IElement> child, size_t index);
+        void                      adoptChildren(); // children added before self was set don't know their parent
         void                      damageEntire();
         void                      damagePresentation();
         void                      setPosition(const Hyprutils::Math::CBox& box);
