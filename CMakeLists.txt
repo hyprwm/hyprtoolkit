@@ -226,6 +226,10 @@ if(BUILD_TESTING)
   target_link_libraries(idle PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests idle)
 
+  add_executable(foreignToplevels "tests/ForeignToplevels.cpp")
+  target_link_libraries(foreignToplevels PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests foreignToplevels)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
