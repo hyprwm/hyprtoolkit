@@ -155,3 +155,15 @@ TEST(Element, checkboxSurvivesBeingDestroyedInCallback) {
     EXPECT_EQ(toggles, 1);
     EXPECT_TRUE(WEAK.expired());
 }
+
+// its box is added in the constructor, it has to know its parent to hide with it
+TEST(Element, checkboxHidesWithItsParent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto parent   = CNullBuilder::begin()->commence();
+    const auto checkbox = CCheckboxBuilder::begin()->toggled(true)->commence();
+    parent->addChild(checkbox);
+    parent->setVisible(false);
+
+    checkbox->impl->breadthfirst([](SP<IElement> e) { EXPECT_FALSE(e->impl->shown()); });
+}

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <element/slider/Slider.hpp>
+#include <hyprtoolkit/element/Null.hpp>
 #include <layout/Positioner.hpp>
 
 #include "../tricks/Tricks.hpp"
@@ -184,4 +185,16 @@ TEST(Element, sliderDegenerateRangeIsFinite) {
 
     slider->rebuild()->val(30)->commence();
     EXPECT_FLOAT_EQ(changed, 10.F);
+}
+
+// its track is added in the constructor, it has to know its parent to hide with it
+TEST(Element, sliderHidesWithItsParent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto parent = CNullBuilder::begin()->commence();
+    const auto slider = CSliderBuilder::begin()->commence();
+    parent->addChild(slider);
+    parent->setVisible(false);
+
+    slider->impl->breadthfirst([](SP<IElement> e) { EXPECT_FALSE(e->impl->shown()); });
 }

@@ -54,6 +54,8 @@ SP<CCheckboxElement> CCheckboxElement::create(const SCheckboxData& data) {
     auto p          = SP<CCheckboxElement>(new CCheckboxElement(data));
     p->impl->self   = p;
     p->m_impl->self = p;
+    // the constructor adds children, before there was a self
+    p->impl->adoptChildren();
     p->updateLabel();
     return p;
 }

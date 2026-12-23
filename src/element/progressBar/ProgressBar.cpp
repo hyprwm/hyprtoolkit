@@ -17,6 +17,8 @@ SP<CProgressBarElement> CProgressBarElement::create(const SProgressBarData& data
     auto p          = SP<CProgressBarElement>(new CProgressBarElement(data));
     p->impl->self   = p;
     p->m_impl->self = p;
+    // the constructor adds children, before there was a self
+    p->impl->adoptChildren();
     return p;
 }
 
