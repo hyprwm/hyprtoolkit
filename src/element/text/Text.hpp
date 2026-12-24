@@ -30,7 +30,7 @@ namespace Hyprtoolkit {
         std::optional<Hyprutils::Math::Vector2D> clampSize;
         CDynamicSize                             size{CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}};
         std::function<void()>                    callback; // called after resource is loaded
-        bool                                     async = true;
+        bool                                     async = false;
         std::optional<bool>                      interactable;
     };
 
