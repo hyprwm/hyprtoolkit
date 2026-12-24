@@ -102,7 +102,7 @@ TEST(Element, textWaitsOnAnIdenticalRender) {
     Tests::Tricks::createBackendSupport();
     g_backendServices = makeUnique<SBackendServices>(makeDefaultBackendServices());
 
-    const auto text  = CTextBuilder::begin()->text("Shared")->commence();
+    const auto text  = CTextBuilder::begin()->text("Shared")->async(true)->commence();
     const auto entry = makeShared<Asset::CAssetCacheEntry>("text");
     Asset::textCache()->cache(cacheKeyOf(text), entry);
 
