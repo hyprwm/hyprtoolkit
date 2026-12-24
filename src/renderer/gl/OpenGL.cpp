@@ -618,7 +618,7 @@ int COpenGLRenderer::getMaxTextureSize() {
 
 CBox COpenGLRenderer::logicalToGL(const CBox& box, bool transform) {
     auto b = box.copy();
-    b.scale(m_scale).round();
+    b.scale(m_scale).round().noNegativeSize();
     if (transform)
         b.transform(Hyprutils::Math::HYPRUTILS_TRANSFORM_FLIPPED_180, m_currentViewport.x, m_currentViewport.y);
     return b;
