@@ -65,6 +65,7 @@ namespace Hyprtoolkit {
         void                           scissor(const CBox& box);
         void                           scissor(const pixman_box32_t* box);
         void                           renderBreadthfirst(SP<IElement> el);
+        void                           drawTextureBox(const SP<CGLTexture>& tex, const CBox& box);
         void                           waitOnSync();
 
         void                           initEGL(bool gbm);

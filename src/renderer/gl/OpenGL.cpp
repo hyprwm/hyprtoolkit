@@ -1123,24 +1123,72 @@ std::vector<uint8_t> COpenGLRenderer::readTexture(const SP<IRendererTexture>& te
 
     makeEGLCurrent();
 
-    const auto           TEX = reinterpretPointerCast<CGLTexture>(texture);
-    std::vector<uint8_t> result;
+    // a tiled dmabuf attached to a framebuffer can read back as garbage (e.g. nvidia), sampling it is fine. Draw it into our own one first.
+    CFramebuffer fb;
+    fb.alloc(sc<int>(box.w), sc<int>(box.h));
+    fb.bind();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb.getFBID());
 
-    GLuint               fb = 0;
-    glGenFramebuffers(1, &fb);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, TEX->m_target, TEX->m_texID, 0);
+    drawTextureBox(reinterpretPointerCast<CGLTexture>(texture), box);
 
-    if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-        result.resize(sc<size_t>(box.w) * sc<size_t>(box.h) * 4);
-        glReadPixels(box.x, box.y, box.w, box.h, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
-    } else
-        g_logger->log(HT_LOG_ERROR, "gl: can't read from a texture, incomplete framebuffer");
+    std::vector<uint8_t> result(sc<size_t>(box.w) * sc<size_t>(box.h) * 4);
+    glReadPixels(0, 0, box.w, box.h, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
 
+    fb.unbind();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &fb);
 
     return result;
+}
+
+void COpenGLRenderer::drawTextureBox(const SP<CGLTexture>& tex, const CBox& box) {
+    // the box is in buffer pixels, rows go the same way as in the buffer
+    const auto            BUFFER_SIZE = Transform::transformedSize(tex->m_size, tex->m_transform);
+    const auto            FROM        = box.copy().scale({1.F / BUFFER_SIZE.x, 1.F / BUFFER_SIZE.y});
+    const auto            PROJECTION  = Mat3x3::outputProjection({1, 1}, HYPRUTILS_TRANSFORM_NORMAL);
+
+    std::array<float, 16> vertices;
+    std::ranges::copy(fullVerts, vertices.begin());
+    for (size_t i = 0; i < 8; i += 2) {
+        vertices[8 + i]     = sc<float>(FROM.x + (fullVerts[i] * FROM.w));
+        vertices[8 + i + 1] = sc<float>(FROM.y + (fullVerts[i + 1] * FROM.h));
+    }
+
+    glViewport(0, 0, box.w, box.h);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(tex->m_target, tex->m_texID);
+
+    // a copy, nothing in between pixels
+    glTexParameteri(tex->m_target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(tex->m_target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+    glUseProgram(m_texShader.program);
+    glUniformMatrix3fv(m_texShader.proj, 1, GL_TRUE, PROJECTION.getMatrix().data());
+    glUniform1i(m_texShader.tex, 0);
+    glUniform1f(m_texShader.alpha, 1.F);
+    glUniform4f(m_texShader.radii, 0, 0, 0, 0);
+    glUniform1i(m_texShader.discardOpaque, 0);
+    glUniform1i(m_texShader.discardAlpha, 0);
+    glUniform1i(m_texShader.applyTint, 0);
+
+    glBindVertexArray(m_vao);
+    uploadVertices(vertices.data(), sizeof(vertices));
+    glVertexAttribPointer(m_texShader.posAttrib, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glVertexAttribPointer(m_texShader.texAttrib, 2, GL_FLOAT, GL_FALSE, 0, rc<const void*>(sizeof(fullVerts)));
+
+    glEnableVertexAttribArray(m_texShader.posAttrib);
+    glEnableVertexAttribArray(m_texShader.texAttrib);
+
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    glDisableVertexAttribArray(m_texShader.posAttrib);
+    glDisableVertexAttribArray(m_texShader.texAttrib);
+
+    glTexParameteri(tex->m_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(tex->m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glBindTexture(tex->m_target, 0);
 }
 
 std::vector<uint64_t> COpenGLRenderer::importableModifiers(uint32_t drmFormat) {
