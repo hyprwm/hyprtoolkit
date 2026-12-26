@@ -647,7 +647,8 @@ void STextImpl::parseText() {
         parsedLinks.emplace_back(STextLink{
             .begin = newString.size(),
             .end   = newString.size() + replaceWith.size(),
-            .link  = std::string{LINK},
+            // it's markup, so e.g. an & in it is &amp;
+            .link = Markup::unescape(LINK),
         });
 
         newString += replaceWith;
