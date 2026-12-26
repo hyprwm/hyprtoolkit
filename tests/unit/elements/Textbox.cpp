@@ -495,3 +495,30 @@ TEST(Element, textboxSingleLineSelectionVCentered) {
 
     textbox.reset();
 }
+
+TEST(Element, textboxAutoHeightFitsItsText) {
+    Tests::Tricks::createBackendSupport();
+
+    const Vector2D PARENT  = {200, 500};
+    auto           textbox = CTextboxBuilder::begin()->placeholder("Say something")->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+
+    // as a layout sees it
+    const auto HEIGHT = [](const SP<IElement>& element, const Vector2D& parent) { return element->preferredSize(parent)->y; };
+
+    const auto LINE = HEIGHT(textbox, PARENT);
+    EXPECT_GT(LINE, 0);
+    EXPECT_LT(LINE, PARENT.y);
+    EXPECT_EQ(SP<IElement>{textbox}->preferredSize(PARENT)->x, PARENT.x);
+
+    // one line of text is as tall as the placeholder
+    textbox->setText("hello");
+    EXPECT_EQ(HEIGHT(textbox, PARENT), LINE);
+
+    textbox->setText("one\ntwo\nthree");
+    EXPECT_GT(HEIGHT(textbox, PARENT), LINE * 2);
+
+    // a set height is kept
+    auto fixed = CTextboxBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 64}})->commence();
+    fixed->setText("one\ntwo\nthree\nfour\nfive");
+    EXPECT_EQ(HEIGHT(fixed, PARENT), 64);
+}
