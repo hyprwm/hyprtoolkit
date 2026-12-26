@@ -34,6 +34,11 @@ SP<CTextboxBuilder> CTextboxBuilder::onFocusChanged(std::function<void(SP<CTextb
     return m_self.lock();
 }
 
+SP<CTextboxBuilder> CTextboxBuilder::onPaste(std::function<bool(SP<CTextboxElement>, const std::vector<std::string>&)>&& x) {
+    m_data->onPaste = std::move(x);
+    return m_self.lock();
+}
+
 SP<CTextboxBuilder> CTextboxBuilder::size(CDynamicSize&& s) {
     m_data->size = std::move(s);
     return m_self.lock();
@@ -41,6 +46,11 @@ SP<CTextboxBuilder> CTextboxBuilder::size(CDynamicSize&& s) {
 
 SP<CTextboxBuilder> CTextboxBuilder::multiline(bool x) {
     m_data->multiline = x;
+    return m_self.lock();
+}
+
+SP<CTextboxBuilder> CTextboxBuilder::submitOnEnter(bool x) {
+    m_data->submitOnEnter = x;
     return m_self.lock();
 }
 

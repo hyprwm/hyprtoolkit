@@ -349,7 +349,10 @@ void CTextboxElement::init() {
             return;
         }
 
-        if ((ev.xkbKeysym == XKB_KEY_Return || ev.xkbKeysym == XKB_KEY_KP_Enter) && !m_impl->data.multiline) {
+        // Shift+Enter makes a new line where Enter submits
+        const bool SUBMITS = !m_impl->data.multiline || (m_impl->data.submitOnEnter && !(ev.modMask & Input::HT_MODIFIER_SHIFT));
+
+        if ((ev.xkbKeysym == XKB_KEY_Return || ev.xkbKeysym == XKB_KEY_KP_Enter) && SUBMITS) {
             if (ev.repeat || !m_impl->data.onSubmit)
                 return;
 
@@ -401,7 +404,15 @@ void CTextboxElement::init() {
                 return;
 
             const auto CLIPBOARD = g_backendServices->clipboard;
-            const auto MIME      = Clipboard::textMimeOf(CLIPBOARD->mimeTypes());
+            const auto MIMES     = CLIPBOARD->mimeTypes();
+
+            // copies, the callback can rebuild or drop us
+            const auto ONPASTE = m_impl->data.onPaste;
+            const auto SELF    = m_impl->self.lock();
+            if (ONPASTE && ONPASTE(SELF, MIMES))
+                return;
+
+            const auto MIME = Clipboard::textMimeOf(MIMES);
             if (!MIME)
                 return;
 

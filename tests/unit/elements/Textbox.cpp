@@ -161,6 +161,56 @@ TEST(Element, textboxSubmits) {
     EXPECT_EQ(textbox->currentText(), "\n");
 }
 
+TEST(Element, textboxSubmitsOnEnterLikeAChat) {
+    Tests::Tricks::createBackendSupport();
+
+    std::vector<std::string> submitted;
+    const auto               textbox = CTextboxBuilder::begin()
+                                           ->defaultText("hi")
+                                           ->submitOnEnter(true)
+                                           ->onSubmit([&submitted](SP<CTextboxElement>, const std::string& text) { submitted.emplace_back(text); })
+                                           ->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_End});
+
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Return, .utf8 = "\r", .modMask = Input::HT_MODIFIER_SHIFT});
+    EXPECT_TRUE(submitted.empty());
+    EXPECT_EQ(textbox->currentText(), "hi\n");
+
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Return, .utf8 = "\r"});
+    EXPECT_EQ(submitted, (std::vector<std::string>{"hi\n"}));
+    EXPECT_EQ(textbox->currentText(), "hi\n");
+}
+
+TEST(Element, textboxLetsPastesBeHandled) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto clipboard         = makeShared<CSlowClipboard>();
+    g_backendServices            = makeUnique<SBackendServices>(makeDefaultBackendServices());
+    g_backendServices->clipboard = clipboard;
+
+    std::vector<std::string> offered;
+    bool                     handle  = true;
+    const auto               textbox = CTextboxBuilder::begin()
+                                           ->onPaste([&](SP<CTextboxElement>, const std::vector<std::string>& mimes) {
+                                 offered = mimes;
+                                 return handle;
+                                           })
+                                           ->commence();
+
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_v, .modMask = Input::HT_MODIFIER_CTRL});
+    EXPECT_EQ(offered, (std::vector<std::string>{"image/png", "UTF8_STRING"}));
+    EXPECT_FALSE(clipboard->m_pending);
+
+    // not ours, so it's text as usual
+    handle = false;
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_v, .modMask = Input::HT_MODIFIER_CTRL});
+    ASSERT_TRUE(clipboard->m_pending);
+    clipboard->answer("text");
+    EXPECT_EQ(textbox->currentText(), "text");
+
+    g_backendServices.reset();
+}
+
 TEST(Element, textboxSelectionCanBeSet) {
     Tests::Tricks::createBackendSupport();
 

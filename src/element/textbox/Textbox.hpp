@@ -19,9 +19,11 @@ namespace Hyprtoolkit {
         std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)> onTextEdited;
         std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)> onSubmit;
         std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, bool)>               onFocusChanged;
-        bool                                                                                        multiline = true;
-        bool                                                                                        password  = false;
-        bool                                                                                        eyeIcon   = false;
+        std::function<bool(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::vector<std::string>&)> onPaste;
+        bool                                                                                        multiline     = true;
+        bool                                                                                        submitOnEnter = false;
+        bool                                                                                        password      = false;
+        bool                                                                                        eyeIcon       = false;
         CFontSize                                                                                   fontSize{CFontSize::HT_FONT_TEXT};
         CDynamicSize                                                                                size{CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}};
     };
