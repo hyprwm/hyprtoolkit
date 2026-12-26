@@ -17,6 +17,21 @@ TEST(Markup, escapedTextIsShownAsIs) {
     EXPECT_TRUE(text->m_impl->parsedLinks.empty());
 }
 
+TEST(Markup, unescapeUndoesEscape) {
+    const std::string NASTY = R"(<b>"it's"</b> &amp; > < &unknown; &)";
+    EXPECT_EQ(Markup::unescape(Markup::escape(NASTY)), NASTY);
+    EXPECT_EQ(Markup::unescape("a=1&amp;b=&#39;2&#39;"), "a=1&b='2'");
+}
+
+TEST(Markup, linksAreWhatTheyStandFor) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text = CTextBuilder::begin()->text(R"(<a href="https://x.org/?a=1&amp;b=2">x</a>)")->commence();
+
+    ASSERT_EQ(text->m_impl->parsedLinks.size(), 1);
+    EXPECT_EQ(text->m_impl->parsedLinks.front().link, "https://x.org/?a=1&b=2");
+}
+
 TEST(Markup, plainTextIsLeftAlone) {
     EXPECT_EQ(Markup::escape("zażółć 🧑‍🌾"), "zażółć 🧑‍🌾");
     EXPECT_EQ(Markup::escape(""), "");
