@@ -21,10 +21,14 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        placeholder(std::string&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        defaultText(std::string&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onTextEdited(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)>&&);
-        // Enter in a single-line textbox
+        // Enter in a single-line textbox, or a multiline one that submits on it
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onSubmit(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::string&)>&&);
+        // Ctrl+V, with the types of what's in the clipboard. Return true if you handled it, e.g. pasted an image, and the textbox won't paste text
+        Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onPaste(std::function<bool(Hyprutils::Memory::CSharedPointer<CTextboxElement>, const std::vector<std::string>&)>&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        onFocusChanged(std::function<void(Hyprutils::Memory::CSharedPointer<CTextboxElement>, bool)>&&);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        multiline(bool);
+        // in a multiline textbox, Enter submits and Shift+Enter makes a new line, like in a chat
+        Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        submitOnEnter(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        password(bool);
         Hyprutils::Memory::CSharedPointer<CTextboxBuilder>        eyeIcon(bool);
         // of the text and the placeholder
