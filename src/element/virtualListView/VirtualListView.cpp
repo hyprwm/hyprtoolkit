@@ -1,0 +1,403 @@
+#include "VirtualListView.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "../../layout/Positioner.hpp"
+#include "../../core/InternalBackend.hpp"
+#include "../../window/ToolkitWindow.hpp"
+#include "../Element.hpp"
+
+using namespace Hyprtoolkit;
+using namespace Hyprutils::Math;
+
+// a wheel click is usually 15px, which barely moves anything. Same as scroll areas
+constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
+
+// measuring what's made can show that more has to be made, which has to be measured too. Passes only measure
+// what's new in them, so they're cheap. Bounded, in case the factory keeps making items of other heights
+constexpr size_t            MAX_LAYOUT_PASSES = 8;
+
+constexpr size_t            ALL_ITEMS = std::numeric_limits<size_t>::max();
+
+SP<CVirtualListViewElement> CVirtualListViewElement::create(const SVirtualListViewData& data) {
+    auto p          = SP<CVirtualListViewElement>(new CVirtualListViewElement(data));
+    p->impl->self   = p;
+    p->m_impl->self = p;
+    return p;
+}
+
+CVirtualListViewElement::CVirtualListViewElement(const SVirtualListViewData& data) : IElement(), m_impl(makeUnique<SVirtualListViewImpl>()) {
+    m_impl->data        = data;
+    m_impl->heights     = std::vector<float>(data.itemCount, data.estimatedItemHeight);
+    m_impl->pinnedToEnd = data.anchorToEnd;
+    impl->clipChildren  = true;
+
+    m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
+        if (e.axis != Input::AXIS_AXIS_VERTICAL)
+            return;
+
+        const bool WHEEL = e.source == Input::AXIS_SOURCE_WHEEL || e.source == Input::AXIS_SOURCE_WHEEL_TILT;
+
+        m_impl->setScroll(m_impl->currentScroll() + (e.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F)));
+        m_impl->scheduleLayout();
+    });
+}
+
+SP<CVirtualListViewBuilder> CVirtualListViewElement::rebuild() {
+    auto p       = SP<CVirtualListViewBuilder>(new CVirtualListViewBuilder());
+    p->m_self    = p;
+    p->m_data    = makeUnique<SVirtualListViewData>(m_impl->data);
+    p->m_element = m_impl->self;
+    return p;
+}
+
+void CVirtualListViewElement::replaceData(const SVirtualListViewData& data) {
+    const bool COUNT_CHANGED = data.itemCount != m_impl->heights.size();
+
+    m_impl->data = data;
+
+    // the factory might be another one
+    m_impl->dropItems(0, ALL_ITEMS);
+
+    if (COUNT_CHANGED)
+        reset(data.itemCount);
+    else
+        m_impl->scheduleLayout();
+}
+
+void CVirtualListViewElement::paint() {
+    ; // no-op, the items draw themselves
+}
+
+void CVirtualListViewElement::reposition(const CBox& box, const Vector2D& maxSize) {
+    IElement::reposition(box);
+
+    m_impl->layout();
+}
+
+Vector2D CVirtualListViewElement::size() {
+    return impl->position.size();
+}
+
+size_t CVirtualListViewElement::itemCount() const {
+    return m_impl->heights.size();
+}
+
+void CVirtualListViewElement::insertItems(size_t index, size_t count) {
+    if (count == 0)
+        return;
+
+    auto& list = *m_impl;
+    index      = std::min(index, list.heights.size());
+
+    // a list at its very top shows what's new there, otherwise what's shown stays where it is
+    const bool AT_TOP = !list.data.anchorToEnd && list.anchorIndex == 0 && list.anchorDelta == 0;
+
+    list.heights.insert(list.heights.begin() + index, count, list.data.estimatedItemHeight);
+    list.offsetsDirty   = true;
+    list.data.itemCount = list.heights.size();
+
+    for (auto& item : list.items) {
+        if (item.index >= index)
+            item.index += count;
+    }
+
+    if (!AT_TOP && index <= list.anchorIndex)
+        list.anchorIndex += count;
+
+    list.scheduleLayout();
+}
+
+void CVirtualListViewElement::removeItems(size_t index, size_t count) {
+    auto& list = *m_impl;
+    if (count == 0 || index >= list.heights.size())
+        return;
+
+    count = std::min(count, list.heights.size() - index);
+
+    list.dropItems(index, count);
+    list.heights.erase(list.heights.begin() + index, list.heights.begin() + index + count);
+    list.offsetsDirty   = true;
+    list.data.itemCount = list.heights.size();
+
+    for (auto& item : list.items) {
+        if (item.index >= index)
+            item.index -= count;
+    }
+
+    if (list.anchorIndex >= index + count)
+        list.anchorIndex -= count;
+    else if (list.anchorIndex >= index) {
+        // it's gone, what came after it takes its place
+        list.anchorIndex = index;
+        list.anchorDelta = 0;
+    }
+
+    list.scheduleLayout();
+}
+
+void CVirtualListViewElement::updateItems(size_t index, size_t count) {
+    m_impl->dropItems(index, count);
+    m_impl->scheduleLayout();
+}
+
+void CVirtualListViewElement::reset(size_t count) {
+    auto& list = *m_impl;
+
+    list.dropItems(0, ALL_ITEMS);
+    list.heights        = std::vector<float>(count, list.data.estimatedItemHeight);
+    list.offsetsDirty   = true;
+    list.data.itemCount = count;
+    list.anchorIndex    = 0;
+    list.anchorDelta    = 0;
+    list.pinnedToEnd    = list.data.anchorToEnd;
+
+    list.scheduleLayout();
+}
+
+void CVirtualListViewElement::scrollToIndex(size_t index) {
+    m_impl->pinnedToEnd = false;
+    m_impl->anchorIndex = index;
+    m_impl->anchorDelta = 0;
+    m_impl->scheduleLayout();
+}
+
+void CVirtualListViewElement::scrollToEnd() {
+    m_impl->pinnedToEnd = true;
+    m_impl->scheduleLayout();
+}
+
+void CVirtualListViewElement::addChild(SP<IElement> child) {
+    ;
+}
+
+void CVirtualListViewElement::insertChild(SP<IElement> child, size_t index) {
+    ;
+}
+
+void CVirtualListViewElement::removeChild(SP<IElement> child) {
+    ;
+}
+
+void CVirtualListViewElement::clearChildren() {
+    ;
+}
+
+std::optional<Vector2D> CVirtualListViewElement::preferredSize(const Vector2D& parent, bool grow) {
+    return impl->getPreferredSizeGeneric(m_impl->data.size, parent, grow);
+}
+
+std::optional<Vector2D> CVirtualListViewElement::minimumSize(const Vector2D& parent) {
+    return Vector2D{0, 0};
+}
+
+bool CVirtualListViewElement::acceptsMouseInput() {
+    return true;
+}
+
+bool CVirtualListViewElement::alwaysGetMouseInput() {
+    return true;
+}
+
+ePointerShape CVirtualListViewElement::pointerShape() {
+    return HT_POINTER_ARROW;
+}
+
+bool CVirtualListViewElement::positioningDependsOnChild() {
+    return false;
+}
+
+void SVirtualListViewImpl::ensureOffsets() {
+    if (!offsetsDirty)
+        return;
+
+    offsets.resize(heights.size() + 1);
+    offsets.at(0) = 0;
+    for (size_t i = 0; i < heights.size(); ++i) {
+        offsets.at(i + 1) = offsets.at(i) + heights.at(i);
+    }
+
+    offsetsDirty = false;
+}
+
+double SVirtualListViewImpl::offsetOf(size_t index) {
+    ensureOffsets();
+    return offsets.at(std::min(index, heights.size()));
+}
+
+double SVirtualListViewImpl::total() {
+    return offsetOf(heights.size());
+}
+
+size_t SVirtualListViewImpl::indexAt(double offset) {
+    if (heights.empty())
+        return 0;
+
+    ensureOffsets();
+
+    // the last item that starts at or before it. Past ones that take up no space
+    const auto   PAST  = std::ranges::upper_bound(offsets, offset);
+    const size_t INDEX = PAST == offsets.begin() ? 0 : sc<size_t>(std::distance(offsets.begin(), PAST)) - 1;
+    return std::min(INDEX, heights.size() - 1);
+}
+
+double SVirtualListViewImpl::maxScroll() {
+    return std::max(0.0, total() - self->impl->position.h);
+}
+
+double SVirtualListViewImpl::currentScroll() {
+    if (pinnedToEnd)
+        return maxScroll();
+
+    return std::clamp(offsetOf(anchorIndex) + anchorDelta, 0.0, maxScroll());
+}
+
+void SVirtualListViewImpl::setScroll(double scroll) {
+    const double MAX = maxScroll();
+    scroll           = std::clamp(scroll, 0.0, MAX);
+
+    anchorAt(scroll);
+    pinnedToEnd = data.anchorToEnd && scroll >= MAX - 0.5;
+}
+
+void SVirtualListViewImpl::anchorAt(double scroll) {
+    anchorIndex = indexAt(scroll);
+    anchorDelta = std::max(0.0, scroll - offsetOf(anchorIndex));
+}
+
+void SVirtualListViewImpl::dropItems(size_t first, size_t count) {
+    std::erase_if(items, [this, first, count](const SVirtualListItem& item) {
+        if (item.index < first || item.index - first >= count)
+            return false;
+
+        self->IElement::removeChild(item.element);
+        return true;
+    });
+}
+
+bool SVirtualListViewImpl::ensureItem(size_t index, double width) {
+    auto item = std::ranges::find(items, index, &SVirtualListItem::index);
+
+    if (item == items.end()) {
+        auto element = data.itemFactory ? data.itemFactory(index) : nullptr;
+        if (!element)
+            return false;
+
+        self->IElement::addChild(element);
+        items.emplace_back(SVirtualListItem{.index = index, .element = std::move(element)});
+        item = items.end() - 1;
+    }
+
+    if (item->measuredIn == layoutGeneration)
+        return false;
+
+    item->measuredIn = layoutGeneration;
+
+    const auto HEIGHT = sc<float>(std::ceil(item->element->measure(Vector2D{width, 0.0}).y));
+    if (heights.at(index) == HEIGHT)
+        return false;
+
+    heights.at(index) = HEIGHT;
+    offsetsDirty      = true;
+    return true;
+}
+
+bool SVirtualListViewImpl::fill(const CBox& box) {
+    // as much again above and below, so scrolling doesn't run into what isn't made yet
+    const double OVERSCAN = box.h / 2.0;
+
+    anchorAt(currentScroll());
+
+    bool changed = false;
+
+    // the anchor's top is where the view's is, less the delta. Down from it to past the bottom
+    size_t last = anchorIndex;
+    for (double y = -anchorDelta; last < heights.size(); ++last) {
+        changed = ensureItem(last, box.w) || changed;
+        y += heights.at(last);
+
+        if (y >= box.h + OVERSCAN)
+            break;
+    }
+
+    last = std::min(last, heights.size() - 1);
+
+    // and up from it to past the top
+    size_t first = anchorIndex;
+    for (double y = -anchorDelta; first > 0 && y > -OVERSCAN; --first) {
+        changed = ensureItem(first - 1, box.w) || changed;
+        y -= heights.at(first - 1);
+    }
+
+    dropItems(0, first);
+    dropItems(last + 1, ALL_ITEMS);
+
+    return changed;
+}
+
+void SVirtualListViewImpl::layout() {
+    const auto BOX = self->impl->position;
+
+    ++layoutGeneration;
+
+    if (heights.empty()) {
+        dropItems(0, ALL_ITEMS);
+        notifyVisibleRange();
+        return;
+    }
+
+    // what's measured moves what's shown when it's clamped or pinned to the end, and that might need more
+    for (size_t pass = 0; pass < MAX_LAYOUT_PASSES; ++pass) {
+        if (!fill(BOX))
+            break;
+    }
+
+    const double SCROLL = std::round(currentScroll());
+
+    // from the item it ended up at, so what changes later is compared against the right one
+    anchorAt(SCROLL);
+
+    // too few to fill it sit at the bottom, like in a chat
+    const double TOP = BOX.y + (data.anchorToEnd ? std::max(0.0, BOX.h - total()) : 0.0);
+
+    for (const auto& item : items) {
+        g_positioner->position(item.element, CBox{BOX.x, std::round(TOP + offsetOf(item.index) - SCROLL), BOX.w, heights.at(item.index)});
+    }
+
+    notifyVisibleRange();
+}
+
+void SVirtualListViewImpl::scheduleLayout() {
+    if (self->impl->window)
+        self->impl->window->scheduleReposition(self->impl->self);
+}
+
+void SVirtualListViewImpl::notifyVisibleRange() {
+    if (heights.empty()) {
+        notifiedRange.reset();
+        return;
+    }
+
+    if (!data.onVisibleRangeChanged || !g_backend)
+        return;
+
+    const double SCROLL = currentScroll();
+    const auto   RANGE  = std::pair{indexAt(SCROLL), indexAt(SCROLL + std::max(0.0, self->impl->position.h - 1))};
+
+    if (RANGE == notifiedRange)
+        return;
+
+    notifiedRange = RANGE;
+
+    // not from inside of the layout, the callback can change what's being laid out
+    g_backend->addIdle([self = self, RANGE] {
+        if (!self || !self->m_impl->data.onVisibleRangeChanged)
+            return;
+
+        // a copy, it can rebuild us
+        const auto ONCHANGED = self->m_impl->data.onVisibleRangeChanged;
+        ONCHANGED(self.lock(), RANGE.first, RANGE.second);
+    });
+}
