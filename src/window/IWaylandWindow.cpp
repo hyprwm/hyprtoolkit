@@ -260,6 +260,10 @@ SP<IWindow> IWaylandWindow::openPopup(const SWindowCreationData& data) {
     return x;
 }
 
+bool IWaylandWindow::focused() {
+    return g_waylandPlatform && g_waylandPlatform->m_keyboardWindow.get() == this;
+}
+
 void IWaylandWindow::setIdleInhibit(bool inhibit) {
     m_inhibitIdle = inhibit;
     updateIdleInhibitor();
