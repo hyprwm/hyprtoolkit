@@ -230,6 +230,10 @@ if(BUILD_TESTING)
   target_link_libraries(foreignToplevels PRIVATE PkgConfig::deps hyprtoolkit)
   add_dependencies(tests foreignToplevels)
 
+  add_executable(virtualListView "tests/VirtualListView.cpp")
+  target_link_libraries(virtualListView PRIVATE PkgConfig::deps hyprtoolkit)
+  add_dependencies(tests virtualListView)
+
   # GTest
   find_package(GTest CONFIG REQUIRED)
   include(GoogleTest)
