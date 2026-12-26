@@ -46,8 +46,8 @@ void CRowLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const Hypr
 
     const auto CHILDREN = impl->visibleChildren();
     const auto SPACE    = LinearLayout::withoutGaps<true>(impl->position.size(), m_impl->data.gap, CHILDREN.size());
-    LinearLayout::reposition<true>(this, impl->position, CHILDREN, {.gap = m_impl->data.gap, .align = m_impl->data.align, .justify = m_impl->data.justify},
-                                   [this, &SPACE](SP<IElement> c) { return childSize(c, SPACE); });
+    LinearLayout::reposition<true>(this, impl->position, CHILDREN, {.gap = m_impl->data.gap, .align = m_impl->data.align, .justify = m_impl->data.justify}, SPACE,
+                                   [this](SP<IElement> c, const Hyprutils::Math::Vector2D& space) { return childSize(c, space); });
 }
 
 Hyprutils::Math::Vector2D CRowLayoutElement::childSize(Hyprutils::Memory::CSharedPointer<IElement> child, const Hyprutils::Math::Vector2D& space) {
@@ -83,10 +83,26 @@ std::optional<Hyprutils::Math::Vector2D> CRowLayoutElement::preferredSize(const 
     const auto CHILDREN = impl->visibleChildren();
     parentForChild      = LinearLayout::withoutGaps<true>(parentForChild, m_impl->data.gap, CHILDREN.size());
 
+    // We never want percent children to drive the preferred size of their parent.
+    std::vector<Vector2D> prefs(CHILDREN.size());
+    double                fixedWidth = 0;
+    for (size_t i = 0; i < CHILDREN.size(); ++i) {
+        if (CHILDREN.at(i)->impl->growH)
+            continue;
+
+        prefs.at(i) = CHILDREN.at(i)->preferredSize(parentForChild, false).value_or({0, 0});
+        fixedWidth += prefs.at(i).x;
+    }
+
+    // what grows gets what the rest leave, like when it's placed
+    const Vector2D LEFT = {std::max(0.0, parentForChild.x - fixedWidth), parentForChild.y};
+    for (size_t i = 0; i < CHILDREN.size(); ++i) {
+        if (CHILDREN.at(i)->impl->growH)
+            prefs.at(i) = CHILDREN.at(i)->preferredSize(LEFT, false).value_or({0, 0});
+    }
+
     Vector2D max;
-    for (const auto& child : CHILDREN) {
-        // We never want percent children to drive the preferred size of their parent.
-        Vector2D childPref = child->preferredSize(parentForChild, false).value_or({ 0, 0 });
+    for (const auto& childPref : prefs) {
         max.x += childPref.x + m_impl->data.gap;
         max.y = std::max(max.y, childPref.y);
     }
