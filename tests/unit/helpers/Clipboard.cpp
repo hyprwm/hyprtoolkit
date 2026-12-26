@@ -40,3 +40,24 @@ TEST(Clipboard, setDataFallsBackToText) {
     clipboard.setData({{.mimeType = "image/png", .data = {0x89}}, {.mimeType = "UTF8_STRING", .data = {'o', 'k'}}});
     EXPECT_EQ(clipboard.getText(), "ok");
 }
+
+TEST(Clipboard, textMimeOfPrefersUtf8) {
+    EXPECT_EQ(Clipboard::textMimeOf({"image/png", "UTF8_STRING", "text/plain;charset=utf-8"}), "text/plain;charset=utf-8");
+    EXPECT_EQ(Clipboard::textMimeOf({"image/png", "text/plain"}), "text/plain");
+    EXPECT_EQ(Clipboard::textMimeOf({"image/png"}), std::nullopt);
+}
+
+TEST(Clipboard, receiveFallsBackToText) {
+    CTextClipboard clipboard;
+    clipboard.setText("ok");
+
+    EXPECT_TRUE(Clipboard::textMimeOf(clipboard.mimeTypes()));
+
+    std::optional<std::string> text;
+    clipboard.receive("UTF8_STRING", [&text](std::optional<std::string>&& data) { text = std::move(data); });
+    EXPECT_EQ(text, "ok");
+
+    std::optional<std::string> image = "untouched";
+    clipboard.receive("image/png", [&image](std::optional<std::string>&& data) { image = std::move(data); });
+    EXPECT_EQ(image, std::nullopt);
+}

@@ -69,6 +69,7 @@ namespace Hyprtoolkit {
         void                      updateEyeSymbol();
         bool                      hasSelect() const;
         void                      removeSelectedText();
+        void                      paste(std::string text);
         void                      focusCursorAtClickedChar();
         size_t                    moveLineBackwards() const;
         size_t                    moveLineForwards() const;
