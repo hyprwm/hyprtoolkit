@@ -77,6 +77,17 @@ void CImageElement::renderTex() {
         return;
     }
 
+    // nothing to show yet, e.g. what it's of is still being fetched
+    if (m_impl->data.data.empty() && m_impl->data.path.empty() && !m_impl->data.icon) {
+        // what it showed before goes away
+        if (m_impl->oldCacheEntry) {
+            m_impl->oldCacheEntry.reset();
+            impl->damageEntire();
+        }
+
+        return;
+    }
+
     const auto CACHE_STR = m_impl->getCacheString();
 
     // embedded data has no identity, its buffer can be reused for another image
