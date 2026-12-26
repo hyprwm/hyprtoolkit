@@ -28,6 +28,35 @@ class CRecordingClipboard final : public IClipboard {
     std::string m_text;
 };
 
+// answers reads only when told to, like a slow app that copied something
+class CSlowClipboard final : public IClipboard {
+  public:
+    void setText(const std::string& text) override {
+        ;
+    }
+
+    std::string getText() override {
+        ADD_FAILURE() << "reading the clipboard blocks";
+        return {};
+    }
+
+    std::vector<std::string> mimeTypes() override {
+        return {"image/png", "UTF8_STRING"};
+    }
+
+    void receive(const std::string& mime, std::function<void(std::optional<std::string>&&)>&& fn) override {
+        m_mime    = mime;
+        m_pending = std::move(fn);
+    }
+
+    void answer(std::string&& text) {
+        std::exchange(m_pending, nullptr)(std::move(text));
+    }
+
+    std::string                                       m_mime;
+    std::function<void(std::optional<std::string>&&)> m_pending;
+};
+
 TEST(Element, textboxNavigation) {
     Tests::Tricks::createBackendSupport();
 
@@ -217,6 +246,28 @@ TEST(Element, textboxDoesNotCopyPasswords) {
     textbox->setPassword(false);
     textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_c, .modMask = Input::HT_MODIFIER_CTRL});
     EXPECT_EQ(clipboard->m_text, "hunter2");
+
+    g_backendServices.reset();
+}
+
+TEST(Element, textboxPastesWithoutWaiting) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto clipboard         = makeShared<CSlowClipboard>();
+    g_backendServices            = makeUnique<SBackendServices>(makeDefaultBackendServices());
+    g_backendServices->clipboard = clipboard;
+
+    const auto textbox = CTextboxBuilder::begin()->defaultText("ab")->multiline(false)->commence();
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_Right});
+    textbox->impl->m_externalEvents.key.emit(Input::SKeyboardKeyEvent{.xkbKeysym = XKB_KEY_v, .modMask = Input::HT_MODIFIER_CTRL});
+
+    EXPECT_EQ(clipboard->m_mime, "UTF8_STRING");
+    EXPECT_EQ(textbox->currentText(), "ab");
+
+    // single line, so only the first one
+    clipboard->answer("xy\nz");
+    EXPECT_EQ(textbox->currentText(), "axyb");
+    EXPECT_EQ(textbox->cursorPos(), 3);
 
     g_backendServices.reset();
 }

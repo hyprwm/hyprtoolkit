@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,14 @@ namespace Hyprtoolkit {
         // the same thing in a few formats, e.g. an image and its path. Whoever pastes picks one.
         // Unless it's overridden, only the text in it is copied, with setText()
         virtual void setData(std::vector<SClipboardOffer>&& offers);
+
+        // the types what's in it can be read as, e.g. "image/png".
+        // Unless it's overridden, only text
+        virtual std::vector<std::string> mimeTypes();
+
+        // read what's in it as one of mimeTypes(). Doesn't block: the callback runs later, with std::nullopt if it couldn't be read.
+        // Unless it's overridden, only text, with getText()
+        virtual void receive(const std::string& mime, std::function<void(std::optional<std::string>&&)>&& fn);
     };
 
     class ITextInput {

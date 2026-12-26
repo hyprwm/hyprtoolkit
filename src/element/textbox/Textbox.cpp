@@ -15,6 +15,7 @@
 #include "../Element.hpp"
 #include "../text/Text.hpp"
 #include "../../helpers/UTF8.hpp"
+#include "../../helpers/Clipboard.hpp"
 
 using namespace Hyprtoolkit;
 
@@ -398,20 +399,17 @@ void CTextboxElement::init() {
         if ((ev.xkbKeysym == XKB_KEY_V || ev.xkbKeysym == XKB_KEY_v) && (ev.modMask & Input::HT_MODIFIER_CTRL)) {
             if (!g_backendServices || !g_backendServices->clipboard)
                 return;
-            const auto pasted = g_backendServices->clipboard->getText();
-            if (pasted.empty())
+
+            const auto CLIPBOARD = g_backendServices->clipboard;
+            const auto MIME      = Clipboard::textMimeOf(CLIPBOARD->mimeTypes());
+            if (!MIME)
                 return;
 
-            std::string text = pasted;
-            if (!m_impl->data.multiline) {
-                if (auto nl = text.find('\n'); nl != std::string::npos)
-                    text.resize(nl);
-            }
-
-            m_impl->removeSelectedText();
-            m_impl->data.text = m_impl->data.text.insert(m_impl->inputState.cursor, text);
-            m_impl->inputState.cursor += text.length();
-            m_impl->updateLabel(true);
+            // not waiting for whoever copied it, they might take a while
+            CLIPBOARD->receive(*MIME, [self = m_impl->self](std::optional<std::string>&& text) {
+                if (self && text)
+                    self->m_impl->paste(std::move(*text));
+            });
             return;
         }
 
@@ -780,6 +778,25 @@ void STextboxImpl::removeSelectedText() {
         inputState.cursor = inputState.selectBegin;
         clearSelect();
     }
+}
+
+void STextboxImpl::paste(std::string text) {
+    if (!data.multiline) {
+        if (auto nl = text.find('\n'); nl != std::string::npos)
+            text.resize(nl);
+    }
+
+    if (text.empty())
+        return;
+
+    removeSelectedText();
+
+    // the text could've changed while it was read
+    inputState.cursor = clampToChar(inputState.cursor);
+
+    data.text.insert(inputState.cursor, text);
+    inputState.cursor += text.length();
+    updateLabel(true);
 }
 
 void STextboxImpl::focusCursorAtClickedChar() {

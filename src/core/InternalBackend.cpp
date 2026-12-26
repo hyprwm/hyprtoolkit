@@ -24,6 +24,14 @@ void IClipboard::setData(std::vector<SClipboardOffer>&& offers) {
         setText(*TEXT);
 }
 
+std::vector<std::string> IClipboard::mimeTypes() {
+    return Clipboard::textMimeTypes();
+}
+
+void IClipboard::receive(const std::string& mime, std::function<void(std::optional<std::string>&&)>&& fn) {
+    Clipboard::deliver(std::move(fn), Clipboard::isText(mime) ? std::optional{getText()} : std::nullopt);
+}
+
 SP<IClipboard> IBackend::clipboard() {
     if (!g_backendServices)
         return nullptr;

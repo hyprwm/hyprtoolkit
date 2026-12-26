@@ -19,9 +19,11 @@
 #include "../system/Icons.hpp"
 #include "../sessionLock/WaylandSessionLock.hpp"
 #include "../helpers/Clipboard.hpp"
+#include "../dnd/WaylandDataOffer.hpp"
 
 #include <cerrno>
 #include <fcntl.h>
+#include <ranges>
 #include <system_error>
 
 using namespace Hyprtoolkit;
@@ -45,6 +47,40 @@ class CWaylandClipboard final : public IClipboard {
 
     std::string getText() override {
         return g_waylandPlatform ? g_waylandPlatform->readClipboard() : "";
+    }
+
+    std::vector<std::string> mimeTypes() override {
+        if (!g_waylandPlatform)
+            return {};
+
+        const auto& STATE = g_waylandPlatform->m_waylandState;
+        if (STATE.currentSource)
+            return STATE.currentSourceOffers | std::views::transform(&SClipboardOffer::mimeType) | std::ranges::to<std::vector>();
+
+        return STATE.currentOffer ? STATE.currentOffer->mimeTypes() : std::vector<std::string>{};
+    }
+
+    void receive(const std::string& mime, std::function<void(std::optional<std::string>&&)>&& fn) override {
+        if (!g_waylandPlatform) {
+            Clipboard::deliver(std::move(fn), std::nullopt);
+            return;
+        }
+
+        const auto& STATE = g_waylandPlatform->m_waylandState;
+
+        // we'd be reading a pipe only we can write to
+        if (STATE.currentSource) {
+            const auto OFFER = std::ranges::find(STATE.currentSourceOffers, mime, &SClipboardOffer::mimeType);
+            Clipboard::deliver(std::move(fn), OFFER == STATE.currentSourceOffers.end() ? std::nullopt : std::optional{std::string{OFFER->data.begin(), OFFER->data.end()}});
+            return;
+        }
+
+        if (!STATE.currentOffer) {
+            Clipboard::deliver(std::move(fn), std::nullopt);
+            return;
+        }
+
+        STATE.currentOffer->receive(mime, std::move(fn));
     }
 };
 
