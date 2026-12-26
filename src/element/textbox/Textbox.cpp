@@ -935,7 +935,19 @@ Hyprutils::Math::Vector2D CTextboxElement::size() {
 }
 
 std::optional<Vector2D> CTextboxElement::preferredSize(const Hyprutils::Math::Vector2D& parent, bool grow) {
-    return m_impl->data.size.calculate(parent, grow);
+    auto       size   = m_impl->data.size.calculate(parent, grow);
+    const auto BOUNDS = m_impl->data.size.calculate(parent, true);
+
+    // an auto height is as tall as the lines in it
+    if (BOUNDS.y != -1)
+        return size;
+
+    const double WIDTH   = BOUNDS.x == -1 ? parent.x : BOUNDS.x;
+    const double PADDING = m_impl->bgInnerCont->impl->margin * 2;
+    const auto&  CONTENT = m_impl->data.text.empty() ? m_impl->placeholder : m_impl->text;
+
+    size.y = std::ceil(CONTENT->measure(Vector2D{std::max(0.0, WIDTH - PADDING), 0.0}).y + PADDING);
+    return size;
 }
 
 std::optional<Vector2D> CTextboxElement::minimumSize(const Hyprutils::Math::Vector2D& parent) {
