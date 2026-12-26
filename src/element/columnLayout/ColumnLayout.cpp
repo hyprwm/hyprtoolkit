@@ -46,8 +46,8 @@ void CColumnLayoutElement::reposition(const Hyprutils::Math::CBox& sbox, const H
 
     const auto CHILDREN = impl->visibleChildren();
     const auto SPACE    = LinearLayout::withoutGaps<false>(impl->position.size(), m_impl->data.gap, CHILDREN.size());
-    LinearLayout::reposition<false>(this, impl->position, CHILDREN, {.gap = m_impl->data.gap, .align = m_impl->data.align, .justify = m_impl->data.justify},
-                                    [this, &SPACE](SP<IElement> c) { return childSize(c, SPACE); });
+    LinearLayout::reposition<false>(this, impl->position, CHILDREN, {.gap = m_impl->data.gap, .align = m_impl->data.align, .justify = m_impl->data.justify}, SPACE,
+                                    [this](SP<IElement> c, const Hyprutils::Math::Vector2D& space) { return childSize(c, space); });
 }
 
 Hyprutils::Math::Vector2D CColumnLayoutElement::size() {
@@ -86,7 +86,7 @@ std::optional<Hyprutils::Math::Vector2D> CColumnLayoutElement::preferredSize(con
     Vector2D max;
     for (const auto& child : CHILDREN) {
         // We never want percent children to drive the preferred size of their parent.
-        Vector2D childPref = child->preferredSize(parentForChild, false).value_or({ 0, 0 });
+        Vector2D childPref = child->preferredSize(parentForChild, false).value_or({0, 0});
 
         max.x = std::max(max.x, childPref.x);
         max.y += childPref.y + m_impl->data.gap;

@@ -40,10 +40,11 @@ namespace Hyprtoolkit::LinearLayout {
 
     // axis-agnostic reposition for row / column layouts. Horizontal=true means
     // children flow along x (row layout); false means they flow along y (column).
-    // childSize must return the layout's preferred-or-minimum size for a child.
+    // childSize must return the layout's preferred-or-minimum size for a child in the space given.
+    // space is what the children share, see withoutGaps
     template <bool Horizontal>
-    inline void reposition(IElement* self, const Hyprutils::Math::CBox& box, const std::vector<SP<IElement>>& C, const SOptions& options,
-                           const std::function<Hyprutils::Math::Vector2D(SP<IElement>)>& childSize) {
+    inline void reposition(IElement* self, const Hyprutils::Math::CBox& box, const std::vector<SP<IElement>>& C, const SOptions& options, const Hyprutils::Math::Vector2D& space,
+                           const std::function<Hyprutils::Math::Vector2D(SP<IElement>, const Hyprutils::Math::Vector2D&)>& childSize) {
         using Vector2D = Hyprutils::Math::Vector2D;
         using CBox     = Hyprutils::Math::CBox;
 
@@ -58,12 +59,35 @@ namespace Hyprtoolkit::LinearLayout {
         std::vector<size_t> sizes;
         sizes.resize(C.size());
 
+        // what grows is sized in what the rest leave, like a row measures it. Otherwise text in it would
+        // be as wide as all of the space, and not fit next to the rest
+        std::vector<Vector2D> cSizes(C.size());
+        double                fixed = 0;
+        for (size_t j = 0; j < C.size(); ++j) {
+            if (grows(C.at(j)))
+                continue;
+
+            cSizes.at(j) = childSize(C.at(j), space);
+            fixed += std::max(0.0, axisPrimary(cSizes.at(j)));
+        }
+
+        Vector2D left = space;
+        if constexpr (Horizontal)
+            left.x = std::max(0.0, space.x - fixed);
+        else
+            left.y = std::max(0.0, space.y - fixed);
+
+        for (size_t j = 0; j < C.size(); ++j) {
+            if (grows(C.at(j)))
+                cSizes.at(j) = childSize(C.at(j), left);
+        }
+
         size_t i = 0;
         for (i = 0; i < C.size(); ++i) {
             const auto& child       = C.at(i);
             const float CURRENT_GAP = i == C.size() - 1 ? 0 : gap;
 
-            Vector2D    cSize = childSize(child);
+            Vector2D    cSize = cSizes.at(i);
             if (cSize == Vector2D{-1, -1})
                 cSize = Horizontal ? Vector2D{1.F, box.h} : Vector2D{box.w, 1.F};
 
@@ -141,7 +165,7 @@ namespace Hyprtoolkit::LinearLayout {
                 // squeeze the last element in
                 child->impl->setFailedPositioning(false);
                 sizes.at(i) = std::max(0.0, MAX - used); // used can be past MAX, we allow for one px
-                used = MAX;
+                used        = MAX;
                 continue;
             }
 
@@ -191,7 +215,7 @@ namespace Hyprtoolkit::LinearLayout {
             if (child->impl->failedPositioning)
                 continue;
 
-            const Vector2D cSize       = childSize(child);
+            const Vector2D cSize       = cSizes.at(i);
             const double   crossSize   = options.align == HT_LAYOUT_ALIGN_STRETCH ? CROSS : std::clamp(Horizontal ? cSize.y : cSize.x, 0.0, CROSS);
             double         crossOffset = 0;
 

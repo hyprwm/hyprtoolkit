@@ -110,3 +110,31 @@ TEST(Element, percentChildrenAreMeasuredInWholePixels) {
         }
     }
 }
+
+// next to something fixed, what grows has what's left. It's measured in that too, like it's placed
+TEST(Element, growingChildrenAreMeasuredInWhatsLeft) {
+    Tests::Tricks::createBackendSupport();
+
+    constexpr double FIXED = 10;
+    constexpr size_t GAP   = 10;
+
+    const auto       row    = CRowLayoutBuilder::begin()->gap(GAP)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    const auto       column = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    const auto       text   = CTextBuilder::begin()->text("Hello World Foo Bar Baz Qux")->noEllipsize(true)->commence();
+    column->setGrow(true, false);
+    column->addChild(text);
+    row->addChild(CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {FIXED, FIXED}})->commence());
+    row->addChild(column);
+
+    // the row would fit the text, but not next to the fixed one
+    const auto NATURAL  = SP<IElement>{text}->preferredSize({0, 0}).value();
+    const auto WIDTH    = NATURAL.x + GAP + FIXED / 2;
+    const auto MEASURED = SP<IElement>{row}->measure(Hyprutils::Math::Vector2D{WIDTH, 0.0});
+    EXPECT_GT(MEASURED.y, std::max(FIXED, NATURAL.y * 1.5));
+    EXPECT_LE(MEASURED.x, WIDTH);
+
+    // placed, it's as tall as it said
+    g_positioner->position(row, Hyprutils::Math::CBox{0.0, 0.0, WIDTH, MEASURED.y});
+    EXPECT_LE(text->impl->position.h, MEASURED.y);
+    EXPECT_GT(text->impl->position.h, NATURAL.y * 1.5);
+}
