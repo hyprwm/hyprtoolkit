@@ -60,6 +60,7 @@ namespace Hyprtoolkit {
         virtual void                      onPreRender();
         virtual SP<IDragSource>           startDrag(SDragSourceData&& data);
         virtual void                      setIdleInhibit(bool inhibit);
+        virtual bool                      focused();
         void                              releaseWayland();
 
         // this, or one of its popups, nested ones too

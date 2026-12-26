@@ -150,6 +150,12 @@ namespace Hyprtoolkit {
         // persists across close() / open().
         virtual void setIdleInhibit(bool inhibit) {}
 
+        // whether the compositor gave this window keyboard focus, e.g. it's the one the user is looking at.
+        // false for embedded surfaces.
+        virtual bool focused() {
+            return false;
+        }
+
         struct {
             // coordinates here are logical, meaning pixel size is this * scale()
             Hyprutils::Signal::CSignalT<Hyprutils::Math::Vector2D> resized;
