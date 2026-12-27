@@ -52,6 +52,7 @@ namespace Hyprtoolkit {
         virtual void                      reposition(const Hyprutils::Math::CBox& box, const Hyprutils::Math::Vector2D& maxSize = {-1, -1});
 
         // TODO: move this to builders, this is clunky
+        // An absolute element is placed by its flags, over what's there. It doesn't make its parent any bigger
         virtual void setPositionMode(ePositionMode mode);
         virtual void setPositionFlag(ePositionFlag flag, bool set);
         virtual void setAbsolutePosition(const Hyprutils::Math::Vector2D& offset);

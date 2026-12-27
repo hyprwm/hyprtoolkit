@@ -743,6 +743,10 @@ void SElementInternalData::setFailedPositioning(bool set) {
 Vector2D SElementInternalData::maxChildSize(const Vector2D& parent, bool grow) {
     Vector2D max;
     for (const auto& e : visibleChildren()) {
+        // over what's there, like a badge in a corner
+        if (!sizedByAbsolute && e->impl->positionMode == IElement::HT_POSITION_ABSOLUTE)
+            continue;
+
         auto size = e->preferredSize(parent, grow);
         if (!size)
             size = e->minimumSize(parent);

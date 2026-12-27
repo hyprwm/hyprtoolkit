@@ -53,6 +53,8 @@ CButtonElement::CButtonElement(const SButtonData& data) : IElement(), m_impl(mak
                              ->borderThickness(data.noBorder ? 0 : 1)
                              ->size(CDynamicSize{CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1.F, 1.F}})
                              ->commence();
+    // its label and icon are absolute in it
+    m_impl->background->impl->sizedByAbsolute = true;
 
     m_impl->label = CTextBuilder::begin()
                         ->text(std::string{data.label})

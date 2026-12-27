@@ -61,7 +61,8 @@ SP<CCheckboxElement> CCheckboxElement::create(const SCheckboxData& data) {
 }
 
 CCheckboxElement::CCheckboxElement(const SCheckboxData& data) : IElement(), m_impl(makeUnique<SCheckboxImpl>()) {
-    m_impl->data = data;
+    m_impl->data          = data;
+    impl->sizedByAbsolute = true;
 
     m_impl->background = CRectangleBuilder::begin()
                              ->color([] { return g_palette->m_colors.base; })

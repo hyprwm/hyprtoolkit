@@ -23,7 +23,8 @@ SP<CSliderElement> CSliderElement::create(const SSliderData& data) {
 }
 
 CSliderElement::CSliderElement(const SSliderData& data) : IElement(), m_impl(makeUnique<SSliderImpl>()) {
-    m_impl->data = data;
+    m_impl->data          = data;
+    impl->sizedByAbsolute = true;
     m_impl->normalizeValue();
 
     m_impl->layout = CRowLayoutBuilder::begin()->gap(3)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})->commence();
