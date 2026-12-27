@@ -461,6 +461,13 @@ void IElement::setGrouped(bool grouped) {
     impl->grouped = grouped;
 }
 
+void IElement::setOverlay(bool overlay) {
+    impl->overlay = overlay;
+
+    if (impl->window)
+        impl->window->damageEntire();
+}
+
 Vector2D IElement::posFromParent() {
     if (!impl->parent)
         return impl->position.pos();
@@ -547,6 +554,32 @@ void SElementInternalData::breadthfirst(const std::function<void(SP<IElement>)>&
     std::vector<SP<IElement>> els = children;
 
     bfHelper(els, fn);
+}
+
+void SElementInternalData::stackingOrder(const std::function<void(SP<IElement>)>& fn) {
+    std::vector<SP<IElement>> overlays;
+    std::vector<SP<IElement>> level = {self.lock()};
+
+    // the rest, level by level
+    while (!level.empty()) {
+        std::vector<SP<IElement>> next;
+
+        for (const auto& e : level) {
+            if (e != self && e->impl->overlay) {
+                overlays.emplace_back(e);
+                continue;
+            }
+
+            fn(e);
+            next.insert(next.end(), e->impl->children.begin(), e->impl->children.end());
+        }
+
+        level = std::move(next);
+    }
+
+    for (const auto& overlay : overlays) {
+        overlay->impl->stackingOrder(fn);
+    }
 }
 
 void SElementInternalData::setWindow(SP<IToolkitWindow> w) {

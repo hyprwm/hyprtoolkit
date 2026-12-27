@@ -68,6 +68,9 @@ namespace Hyprtoolkit {
         bool         visible() const;
 
         virtual void setGrouped(bool grouped);
+        // drawn over everything else in the window, with what's in it, and it gets the mouse first too.
+        // E.g. something shown over all of a window, dimming it. It's positioned as usual
+        virtual void setOverlay(bool overlay);
 
         // this will make this element get mouse input, then you can get events
         virtual void setReceivesMouse(bool x);

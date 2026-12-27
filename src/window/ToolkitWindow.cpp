@@ -187,7 +187,8 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
 
     SP<IElement>              el, tooltipEl;
     std::vector<SP<IElement>> alwaysHover;
-    m_rootElement->impl->breadthfirst([&el, &tooltipEl, &alwaysHover, coords](SP<IElement> current) {
+    // what's on top gets it
+    m_rootElement->impl->stackingOrder([&el, &tooltipEl, &alwaysHover, coords](SP<IElement> current) {
         const bool acceptsMouse = current->acceptsMouseInput();
 
         if ((!acceptsMouse && !current->impl->hasTooltip) || !hitTest(current, coords))
@@ -401,7 +402,7 @@ void IToolkitWindow::mouseLeave() {
 
 SP<IElement> IToolkitWindow::dropTargetAt(const Hyprutils::Math::Vector2D& coords) {
     SP<IElement> target;
-    m_rootElement->impl->breadthfirst([&target, coords](SP<IElement> current) {
+    m_rootElement->impl->stackingOrder([&target, coords](SP<IElement> current) {
         if (current->impl->userRequestedDrops && hitTest(current, coords))
             target = current;
     });
