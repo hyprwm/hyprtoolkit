@@ -182,6 +182,26 @@ static bool hitTest(const SP<IElement>& el, const Hyprutils::Math::Vector2D& coo
     return true;
 }
 
+// the outermost overlay it's in, or that it is
+static SP<IElement> overlayOf(SP<IElement> element) {
+    SP<IElement> overlay;
+    for (; element; element = element->impl->parent.lock()) {
+        if (element->impl->overlay)
+            overlay = element;
+    }
+
+    return overlay;
+}
+
+static bool isWithin(SP<IElement> element, const SP<IElement>& ancestor) {
+    for (; element; element = element->impl->parent.lock()) {
+        if (element == ancestor)
+            return true;
+    }
+
+    return false;
+}
+
 void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
     m_mousePos = coords;
 
@@ -204,6 +224,16 @@ void IToolkitWindow::updateFocus(const Hyprutils::Math::Vector2D& coords) {
         if (current->alwaysGetMouseInput())
             alwaysHover.emplace_back(current);
     });
+
+    // an overlay hides what's under it from the mouse, and what it's in stays hovered with it, like with any child
+    if (const auto OVERLAY = overlayOf(el); OVERLAY) {
+        std::erase_if(alwaysHover, [&OVERLAY](const auto& e) { return !isWithin(e, OVERLAY); });
+
+        for (auto parent = OVERLAY->impl->parent.lock(); parent; parent = parent->impl->parent.lock()) {
+            if (parent->acceptsMouseInput() && parent->alwaysGetMouseInput())
+                alwaysHover.insert(alwaysHover.begin(), parent);
+        }
+    }
 
     if (!m_mouseIsDown)
         updateTooltipTarget(tooltipEl);

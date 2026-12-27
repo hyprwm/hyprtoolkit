@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <format>
+
 #include "core/BackendContext.hpp"
 #include "core/InternalBackend.hpp"
 #include "element/Element.hpp"
@@ -559,6 +561,37 @@ TEST_F(CEmbeddedSurfaceTest, overlaysGetTheMouseFirst) {
 
     m_surface->pointerEnter({50, 50});
     EXPECT_EQ(events, (std::vector<std::string>{"overlay"}));
+}
+
+// like a hovered row's buttons floating over the row above: that one isn't hovered, the one they're in stays
+TEST_F(CEmbeddedSurfaceTest, overlaysKeepWhatTheyreInHovered) {
+    std::vector<std::string> events;
+
+    const auto               above   = CNullBuilder::begin()->commence();
+    const auto               row     = CNullBuilder::begin()->commence();
+    const auto               buttons = CNullBuilder::begin()->commence();
+    for (const auto& [element, name] : {std::pair{above, "above"}, std::pair{row, "row"}, std::pair{buttons, "buttons"}}) {
+        element->setReceivesMouse(true);
+        element->setMouseEnter([&events, name](const Vector2D&) { events.emplace_back(std::format("{} enter", name)); });
+        element->setMouseLeave([&events, name] { events.emplace_back(std::format("{} leave", name)); });
+    }
+    above->setAlwaysGetMouseInput(true);
+    row->setAlwaysGetMouseInput(true);
+    buttons->setOverlay(true);
+
+    row->addChild(buttons);
+    m_surface->rootElement()->addChild(above);
+    m_surface->rootElement()->addChild(row);
+    SP<IElement>{above}->reposition({0, 0, 100, 50});
+    SP<IElement>{row}->reposition({0, 50, 100, 50});
+    SP<IElement>{buttons}->reposition({50, 35, 40, 30});
+
+    m_surface->pointerEnter({20, 70});
+    m_surface->pointerMotion({60, 40});
+    EXPECT_EQ(events, (std::vector<std::string>{"row enter", "buttons enter"}));
+
+    // while what's told is still there
+    m_surface->pointerLeave();
 }
 
 TEST_F(CEmbeddedSurfaceTest, hoverLeavesBeforeEntering) {
