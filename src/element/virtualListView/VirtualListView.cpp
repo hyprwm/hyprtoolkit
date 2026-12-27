@@ -159,8 +159,7 @@ void CVirtualListViewElement::reset(size_t count) {
 
 void CVirtualListViewElement::scrollToIndex(size_t index) {
     m_impl->pinnedToEnd = false;
-    m_impl->anchorIndex = index;
-    m_impl->anchorDelta = 0;
+    m_impl->anchorAt(m_impl->offsetOf(index));
     m_impl->scheduleLayout();
 }
 
@@ -253,7 +252,8 @@ double SVirtualListViewImpl::currentScroll() {
     if (pinnedToEnd)
         return maxScroll();
 
-    return std::clamp(offsetOf(anchorIndex) + anchorDelta, 0.0, maxScroll());
+    const double TOP = offsetOf(anchorIndex) + anchorDelta - (data.anchorToEnd ? self->impl->position.h : 0.0);
+    return std::clamp(TOP, 0.0, maxScroll());
 }
 
 void SVirtualListViewImpl::setScroll(double scroll) {
@@ -265,8 +265,20 @@ void SVirtualListViewImpl::setScroll(double scroll) {
 }
 
 void SVirtualListViewImpl::anchorAt(double scroll) {
-    anchorIndex = indexAt(scroll);
-    anchorDelta = std::max(0.0, scroll - offsetOf(anchorIndex));
+    if (!data.anchorToEnd) {
+        anchorIndex = indexAt(scroll);
+        anchorDelta = std::max(0.0, scroll - offsetOf(anchorIndex));
+        return;
+    }
+
+    // the item the bottom is in, the one above if it's right between them
+    const double BOTTOM = scroll + self->impl->position.h;
+    anchorIndex         = indexAt(std::max(0.0, BOTTOM - 0.5));
+    anchorDelta         = std::max(0.0, BOTTOM - offsetOf(anchorIndex));
+}
+
+double SVirtualListViewImpl::anchorTop(double viewHeight) const {
+    return data.anchorToEnd ? viewHeight - anchorDelta : -anchorDelta;
 }
 
 void SVirtualListViewImpl::dropItems(size_t first, size_t count) {
@@ -315,9 +327,9 @@ bool SVirtualListViewImpl::fill(const CBox& box) {
 
     bool changed = false;
 
-    // the anchor's top is where the view's is, less the delta. Down from it to past the bottom
+    // down from the anchor to past the bottom
     size_t last = anchorIndex;
-    for (double y = -anchorDelta; last < heights.size(); ++last) {
+    for (double y = anchorTop(box.h); last < heights.size(); ++last) {
         changed = ensureItem(last, box.w) || changed;
         y += heights.at(last);
 
@@ -329,7 +341,7 @@ bool SVirtualListViewImpl::fill(const CBox& box) {
 
     // and up from it to past the top
     size_t first = anchorIndex;
-    for (double y = -anchorDelta; first > 0 && y > -OVERSCAN; --first) {
+    for (double y = anchorTop(box.h); first > 0 && y > -OVERSCAN; --first) {
         changed = ensureItem(first - 1, box.w) || changed;
         y -= heights.at(first - 1);
     }
