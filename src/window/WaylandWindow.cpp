@@ -154,6 +154,10 @@ void CWaylandWindow::open() {
     m_waylandState.xdgToplevel->sendSetTitle(m_creationData.title.c_str());
     m_waylandState.xdgToplevel->sendSetAppId(m_creationData.class_.c_str());
 
+    // e.g. a dialog, compositors keep it over its parent
+    if (const auto PARENT = dynamicPointerCast<CWaylandWindow>(m_creationData.parent); PARENT && PARENT->m_waylandState.xdgToplevel)
+        m_waylandState.xdgToplevel->sendSetParent(PARENT->m_waylandState.xdgToplevel.get());
+
     if (m_creationData.minSize)
         m_waylandState.xdgToplevel->sendSetMinSize(m_creationData.minSize->x, m_creationData.minSize->y);
     if (m_creationData.maxSize)
