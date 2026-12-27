@@ -186,7 +186,9 @@ void CVirtualListViewElement::clearChildren() {
 }
 
 std::optional<Vector2D> CVirtualListViewElement::preferredSize(const Vector2D& parent, bool grow) {
-    return impl->getPreferredSizeGeneric(m_impl->data.size, parent, grow);
+    // a view of what's in it, which never sizes it however tall it is. It takes what it's given
+    const auto SIZE = m_impl->data.size.calculate(parent, grow);
+    return Vector2D{std::max(0.0, SIZE.x), std::max(0.0, SIZE.y)};
 }
 
 std::optional<Vector2D> CVirtualListViewElement::minimumSize(const Vector2D& parent) {
