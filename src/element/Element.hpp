@@ -35,6 +35,7 @@ namespace Hyprtoolkit {
         bool                                                     growH                   = false;
         float                                                    margin                  = 0;
         bool                                                     userRequestedMouseInput = false;
+        bool                                                     alwaysMouseInput        = false;
         bool                                                     userRequestedTouchInput = false;
         bool                                                     userRequestedDrops      = false;
         std::optional<ePointerShape>                             userPointerShape;

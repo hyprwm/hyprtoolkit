@@ -488,6 +488,33 @@ TEST_F(CEmbeddedSurfaceTest, alwaysHoveredElementReceivesPointerEventsOnce) {
     EXPECT_EQ(axes, 1);
 }
 
+// a row stays hovered while its buttons are, so they don't go away when they're reached for
+TEST_F(CEmbeddedSurfaceTest, staysHoveredOverWhatsInIt) {
+    std::vector<std::string> events;
+
+    const auto               row    = CNullBuilder::begin()->commence();
+    const auto               button = CNullBuilder::begin()->commence();
+    row->setReceivesMouse(true);
+    row->setAlwaysGetMouseInput(true);
+    button->setReceivesMouse(true);
+    row->setMouseEnter([&events](const Vector2D&) { events.emplace_back("row enter"); });
+    row->setMouseLeave([&events] { events.emplace_back("row leave"); });
+    button->setMouseEnter([&events](const Vector2D&) { events.emplace_back("button enter"); });
+    button->setMouseLeave([&events] { events.emplace_back("button leave"); });
+
+    row->addChild(button);
+    m_surface->rootElement()->addChild(row);
+    SP<IElement>{row}->reposition({0, 0, 100, 40});
+    SP<IElement>{button}->reposition({70, 10, 20, 20});
+
+    m_surface->pointerEnter({10, 20});
+    m_surface->pointerMotion({80, 20});
+    m_surface->pointerMotion({50, 20});
+    m_surface->pointerLeave();
+
+    EXPECT_EQ(events, (std::vector<std::string>{"row enter", "button enter", "button leave", "row leave"}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, hoverLeavesBeforeEntering) {
     EXPECT_EQ(hoverAcross(m_surface, false, false), (std::vector<std::string>{"A enter", "A leave", "B enter"}));
 }

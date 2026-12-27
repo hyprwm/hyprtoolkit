@@ -300,7 +300,7 @@ std::function<ePointerShape()> IElement::pointerShapeFn() {
 }
 
 bool IElement::alwaysGetMouseInput() {
-    return false;
+    return impl->alwaysMouseInput;
 }
 
 void IElement::setMargin(float thick) {
@@ -362,6 +362,10 @@ void IElement::imApplyText() {
 
 void IElement::setReceivesMouse(bool x) {
     impl->userRequestedMouseInput = x;
+}
+
+void IElement::setAlwaysGetMouseInput(bool x) {
+    impl->alwaysMouseInput = x;
 }
 
 void IElement::setMouseEnter(std::function<void(const Hyprutils::Math::Vector2D&)>&& fn) {
