@@ -16,10 +16,11 @@ void SImageData::setIcon(const SP<ISystemIconDescription>& value) {
     screencopy.reset();
 }
 
-void SImageData::setData(std::vector<uint8_t>&& value) {
+void SImageData::setData(std::vector<uint8_t>&& value, std::string&& key) {
     path.clear();
     icon.reset();
-    data = std::move(value);
+    data     = std::move(value);
+    cacheKey = std::move(key);
     screencopy.reset();
 }
 
@@ -73,6 +74,11 @@ SP<CImageBuilder> CImageBuilder::rounding(const SCornerRadii& x) {
 
 SP<CImageBuilder> CImageBuilder::icon(const SP<ISystemIconDescription>& x) {
     m_data->setIcon(x);
+    return m_self.lock();
+}
+
+SP<CImageBuilder> CImageBuilder::data(std::vector<uint8_t>&& x, std::string&& cacheKey) {
+    m_data->setData(std::move(x), std::move(cacheKey));
     return m_self.lock();
 }
 
