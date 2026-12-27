@@ -67,8 +67,9 @@ SP<CScrollAreaElement> CScrollAreaElement::create(const SScrollAreaData& data) {
 }
 
 CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement(), m_impl(makeUnique<SScrollAreaImpl>()) {
-    m_impl->data       = data;
-    impl->clipChildren = true;
+    m_impl->data          = data;
+    impl->clipChildren    = true;
+    impl->sizedByAbsolute = true;
 
     m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
         if (m_impl->data.blockUserScroll)
@@ -106,6 +107,8 @@ void CScrollAreaElement::init() {
     // window does when a content child schedules a reflow, keeps the content scrolled instead
     // of snapping it back to the top.
     m_impl->inner->setPositionMode(HT_POSITION_ABSOLUTE);
+    // what's scrolled is in it, however it's positioned
+    m_impl->inner->impl->sizedByAbsolute = true;
     IElement::addChild(m_impl->inner);
 
     rebuildScrollbars();

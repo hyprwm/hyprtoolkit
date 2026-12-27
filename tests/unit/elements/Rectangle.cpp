@@ -39,3 +39,19 @@ TEST(Element, rectangleOpaqueBoxAvoidsTheLargestCorner) {
 
     EXPECT_EQ(ELEMENT->opaqueBox(), CBox(14, 14, 72, 52));
 }
+
+// what's absolute is over the rest, like a badge in a corner. Only the rest sizes it
+TEST(Element, absoluteChildrenDontSizeTheirParent) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto rect    = CRectangleBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    const auto content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {100, 20}})->commence();
+    const auto badge   = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {30, 40}})->commence();
+    badge->setPositionMode(IElement::HT_POSITION_ABSOLUTE);
+    badge->setPositionFlag(IElement::HT_POSITION_FLAG_RIGHT, true);
+
+    rect->addChild(content);
+    rect->addChild(badge);
+
+    EXPECT_EQ(SP<IElement>{rect}->preferredSize({500, 500}), Vector2D(100, 20));
+}

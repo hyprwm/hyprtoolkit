@@ -42,6 +42,62 @@ static SP<CContextMenu>         contextMenu;
 
 constexpr float                 SLIDER_HEIGHT = 10.F;
 
+// absolute children are over the rest, they don't make what they're in any bigger. What's made of
+// absolute parts (buttons, checkboxes, sliders, textboxes...) still is as big as those
+static SP<CColumnLayoutElement> absoluteChildren() {
+    const auto TEXT_COLOR = [] { return backend->getPalette()->m_colors.text; };
+    const auto COLUMN     = CColumnLayoutBuilder::begin()->gap(6)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+
+    COLUMN->addChild(CTextBuilder::begin()->text("Absolute children")->fontSize({CFontSize::HT_FONT_H3})->color(TEXT_COLOR)->commence());
+
+    // as big as its text, the badge hangs over its corner
+    const auto PILL   = CRectangleBuilder::begin()
+                            ->color([] { return backend->getPalette()->m_colors.alternateBase; })
+                            ->rounding(6)
+                            ->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})
+                            ->commence();
+    const auto PADDED = CColumnLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    PADDED->setMargin(6);
+    PADDED->addChild(CTextBuilder::begin()->text("Inbox: just as big as this text")->color(TEXT_COLOR)->commence());
+    PILL->addChild(PADDED);
+
+    const auto BADGE = CRectangleBuilder::begin()
+                           ->color([] { return backend->getPalette()->m_colors.accent; })
+                           ->rounding(9)
+                           ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {18, 40}})
+                           ->commence();
+    BADGE->setPositionMode(IElement::HT_POSITION_ABSOLUTE);
+    BADGE->setPositionFlag(IElement::HT_POSITION_FLAG_TOP, true);
+    BADGE->setPositionFlag(IElement::HT_POSITION_FLAG_RIGHT, true);
+    PILL->addChild(BADGE);
+    COLUMN->addChild(PILL);
+
+    // all of these are auto sized, and made of absolute parts
+    auto iconDesc = backend->systemIcons()->lookupIcon("document-open-symbolic");
+    auto buttons  = CRowLayoutBuilder::begin()->gap(6)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence();
+    buttons->addChild(CButtonBuilder::begin()->label("Auto button")->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence());
+    if (iconDesc->exists())
+        buttons->addChild(CButtonBuilder::begin()->label("With an icon")->icon(iconDesc)->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence());
+    COLUMN->addChild(buttons);
+
+    COLUMN->addChild(CCheckboxBuilder::begin()->label("An auto checkbox with a label")->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence());
+    COLUMN->addChild(
+        CSliderBuilder::begin()->max(100)->val(42)->showLabel(true)->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1.F, SLIDER_HEIGHT}})->commence());
+    COLUMN->addChild(CComboboxBuilder::begin()->items({"Auto", "sized", "combobox"})->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1}})->commence());
+    COLUMN->addChild(CTextboxBuilder::begin()
+                         ->placeholder("password, with its eye")
+                         ->password(true)
+                         ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {220.F, 30.F}})
+                         ->commence());
+    COLUMN->addChild(CTextboxBuilder::begin()
+                         ->placeholder("auto height: it grows with the lines in it")
+                         ->multiline(true)
+                         ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_AUTO, {220.F, 1.F}})
+                         ->commence());
+
+    return COLUMN;
+}
+
 //
 static void toggleVisibilityOfSecretSlider() {
     static bool visible = false;
@@ -327,6 +383,7 @@ int main(int argc, char** argv, char** envp) {
     mainLayout->addChild(textboxCont);
     mainLayout->addChild(text);
     mainLayout->addChild(rowl);
+    mainLayout->addChild(absoluteChildren());
 
     auto iconDesc = backend->systemIcons()->lookupIcon("action-unavailable-symbolic");
     if (!iconDesc->exists())

@@ -41,6 +41,7 @@ namespace Hyprtoolkit {
         std::optional<ePointerShape>                             userPointerShape;
         bool                                                     grouped          = false;
         bool                                                     overlay          = false;
+        bool                                                     sizedByAbsolute  = false; // by absolute parts, like a button's label. Not others
         bool                                                     hasBeenPresented = false;
         bool                                                     visible          = true;
 
