@@ -62,20 +62,24 @@ namespace Hyprtoolkit::LinearLayout {
         // what grows is sized in what the rest leave, like a row measures it. Otherwise text in it would
         // be as wide as all of the space, and not fit next to the rest
         std::vector<Vector2D> cSizes(C.size());
-        double                fixed = 0;
+        double                fixed   = 0;
+        size_t                growers = 0;
         for (size_t j = 0; j < C.size(); ++j) {
-            if (grows(C.at(j)))
+            if (grows(C.at(j))) {
+                growers++;
                 continue;
+            }
 
             cSizes.at(j) = childSize(C.at(j), space);
             fixed += std::max(0.0, axisPrimary(cSizes.at(j)));
         }
 
+        // what grows shares what's left
         Vector2D left = space;
         if constexpr (Horizontal)
-            left.x = std::max(0.0, space.x - fixed);
+            left.x = std::max(0.0, space.x - fixed) / std::max<size_t>(1, growers);
         else
-            left.y = std::max(0.0, space.y - fixed);
+            left.y = std::max(0.0, space.y - fixed) / std::max<size_t>(1, growers);
 
         for (size_t j = 0; j < C.size(); ++j) {
             if (grows(C.at(j)))
@@ -175,15 +179,21 @@ namespace Hyprtoolkit::LinearLayout {
             used += axisPrimary(cSize) + CURRENT_GAP;
         }
 
-        // grow the first element marked as growing on this axis to fill remaining space
-        if (used < MAX) {
+        // what grows shares the remaining space evenly, the first gets what doesn't divide
+        if (used < MAX && growers > 0) {
+            const auto EXTRA = sc<size_t>(MAX - used);
+            const auto EACH  = EXTRA / growers;
+            auto       rest  = EXTRA - (EACH * growers);
+
             for (i = 0; i < C.size(); ++i) {
                 if (!grows(C.at(i)))
                     continue;
-                sizes.at(i) += MAX - used;
-                used = MAX;
-                break;
+
+                sizes.at(i) += EACH + rest;
+                rest = 0;
             }
+
+            used = MAX;
         }
 
         // sizes resolved: see where what's left goes

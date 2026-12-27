@@ -138,3 +138,25 @@ TEST(Element, growingChildrenAreMeasuredInWhatsLeft) {
     EXPECT_LE(text->impl->position.h, MEASURED.y);
     EXPECT_GT(text->impl->position.h, NATURAL.y * 1.5);
 }
+
+// e.g. a line on each side of a label, it's in the middle
+TEST(Element, growingChildrenShareWhatsLeft) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto row   = CRowLayoutBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 10}})->commence();
+    const auto left  = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 1}})->commence();
+    const auto label = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {20, 10}})->commence();
+    const auto right = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 1}})->commence();
+    left->setGrow(true, false);
+    right->setGrow(true, false);
+    row->addChild(left);
+    row->addChild(label);
+    row->addChild(right);
+
+    g_positioner->position(row, Hyprutils::Math::CBox{0.0, 0.0, 101.0, 10.0});
+
+    // what doesn't divide goes to the first
+    EXPECT_EQ(left->impl->position.w, 41);
+    EXPECT_EQ(right->impl->position.w, 40);
+    EXPECT_EQ(label->impl->position.x, 41);
+}

@@ -86,16 +86,19 @@ std::optional<Hyprutils::Math::Vector2D> CRowLayoutElement::preferredSize(const 
     // We never want percent children to drive the preferred size of their parent.
     std::vector<Vector2D> prefs(CHILDREN.size());
     double                fixedWidth = 0;
+    size_t                growers    = 0;
     for (size_t i = 0; i < CHILDREN.size(); ++i) {
-        if (CHILDREN.at(i)->impl->growH)
+        if (CHILDREN.at(i)->impl->growH) {
+            growers++;
             continue;
+        }
 
         prefs.at(i) = CHILDREN.at(i)->preferredSize(parentForChild, false).value_or({0, 0});
         fixedWidth += prefs.at(i).x;
     }
 
-    // what grows gets what the rest leave, like when it's placed
-    const Vector2D LEFT = {std::max(0.0, parentForChild.x - fixedWidth), parentForChild.y};
+    // what grows shares what the rest leave, like when it's placed
+    const Vector2D LEFT = {std::max(0.0, parentForChild.x - fixedWidth) / std::max<size_t>(1, growers), parentForChild.y};
     for (size_t i = 0; i < CHILDREN.size(); ++i) {
         if (CHILDREN.at(i)->impl->growH)
             prefs.at(i) = CHILDREN.at(i)->preferredSize(LEFT, false).value_or({0, 0});
