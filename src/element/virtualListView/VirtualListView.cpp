@@ -273,6 +273,7 @@ void SVirtualListViewImpl::dropItems(size_t first, size_t count) {
             return false;
 
         self->IElement::removeChild(item.element);
+        retired.emplace_back(item.element);
         return true;
     });
 }
@@ -344,6 +345,7 @@ void SVirtualListViewImpl::layout() {
 
     if (heights.empty()) {
         dropItems(0, ALL_ITEMS);
+        retired.clear();
         notifyVisibleRange();
         return;
     }
@@ -365,6 +367,9 @@ void SVirtualListViewImpl::layout() {
     for (const auto& item : items) {
         g_positioner->position(item.element, CBox{BOX.x, std::round(TOP + offsetOf(item.index) - SCROLL), BOX.w, heights.at(item.index)});
     }
+
+    // what replaced them is made, and took what it could from them
+    retired.clear();
 
     notifyVisibleRange();
 }

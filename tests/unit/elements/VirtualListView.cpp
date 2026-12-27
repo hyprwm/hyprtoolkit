@@ -214,6 +214,20 @@ TEST_F(CVirtualListViewTest, remakesUpdatedItems) {
     EXPECT_FLOAT_EQ(yOf(2), 100);
 }
 
+// what's remade can take over what the one before had, e.g. its images. That one is around until then
+TEST_F(CVirtualListViewTest, keepsRemadeItemsUntilTheyreReplaced) {
+    makeList(100);
+
+    const WP<IElement> BEFORE = m_elements.at(1);
+    m_elements.erase(1);
+    m_list->updateItems(1);
+    EXPECT_TRUE(BEFORE);
+
+    layout();
+    EXPECT_FALSE(BEFORE);
+    EXPECT_TRUE(m_elements.contains(1));
+}
+
 TEST_F(CVirtualListViewTest, reportsTheVisibleRange) {
     makeList(100);
     m_backend->runIdles();

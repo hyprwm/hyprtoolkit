@@ -40,6 +40,9 @@ namespace Hyprtoolkit {
 
         // the ones that have an element, by index
         std::vector<SVirtualListItem> items;
+        // dropped, kept until the next layout made what replaces them. Those can then take what's cached
+        // for them, e.g. images, instead of loading it again
+        std::vector<SP<IElement>> retired;
 
         // where the view is: its top is anchorDelta below the top of the anchor item. Not in pixels from the
         // top, so items changing above don't move what's shown
