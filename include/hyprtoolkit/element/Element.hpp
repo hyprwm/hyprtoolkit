@@ -71,6 +71,9 @@ namespace Hyprtoolkit {
 
         // this will make this element get mouse input, then you can get events
         virtual void setReceivesMouse(bool x);
+        // with setReceivesMouse, it stays hovered while what's in it is, e.g. a row with buttons that show while it's hovered.
+        // It gets enter and leave only for itself, and what's in it gets theirs too
+        virtual void setAlwaysGetMouseInput(bool x);
         virtual void setMouseEnter(std::function<void(const Hyprutils::Math::Vector2D&)>&& fn);
         virtual void setMouseLeave(std::function<void()>&& fn);
         virtual void setMouseMove(std::function<void(const Hyprutils::Math::Vector2D&)>&& fn);
