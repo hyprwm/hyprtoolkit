@@ -107,6 +107,9 @@ void CVirtualListViewElement::insertItems(size_t index, size_t count) {
     if (!AT_TOP && index <= list.anchorIndex)
         list.anchorIndex += count;
 
+    if (list.scrollTarget && index <= *list.scrollTarget)
+        *list.scrollTarget += count;
+
     list.scheduleLayout();
 }
 
@@ -126,6 +129,11 @@ void CVirtualListViewElement::removeItems(size_t index, size_t count) {
         if (item.index >= index)
             item.index -= count;
     }
+
+    if (list.scrollTarget && *list.scrollTarget >= index + count)
+        *list.scrollTarget -= count;
+    else if (list.scrollTarget && *list.scrollTarget >= index)
+        list.scrollTarget.reset();
 
     if (list.anchorIndex >= index + count)
         list.anchorIndex -= count;
@@ -153,13 +161,14 @@ void CVirtualListViewElement::reset(size_t count) {
     list.anchorIndex    = 0;
     list.anchorDelta    = 0;
     list.pinnedToEnd    = list.data.anchorToEnd;
+    list.scrollTarget.reset();
 
     list.scheduleLayout();
 }
 
 void CVirtualListViewElement::scrollToIndex(size_t index) {
-    m_impl->pinnedToEnd = false;
-    m_impl->anchorAt(m_impl->offsetOf(index));
+    m_impl->pinnedToEnd  = false;
+    m_impl->scrollTarget = index;
     m_impl->scheduleLayout();
 }
 
@@ -323,7 +332,8 @@ bool SVirtualListViewImpl::fill(const CBox& box) {
     // as much again above and below, so scrolling doesn't run into what isn't made yet
     const double OVERSCAN = box.h / 2.0;
 
-    anchorAt(currentScroll());
+    // from what's measured so far, which can move where an item is from the view's bottom
+    anchorAt(scrollTarget ? std::min(offsetOf(*scrollTarget), maxScroll()) : currentScroll());
 
     bool changed = false;
 
@@ -369,6 +379,8 @@ void SVirtualListViewImpl::layout() {
         if (!fill(BOX))
             break;
     }
+
+    scrollTarget.reset();
 
     const double SCROLL = std::round(currentScroll());
 
