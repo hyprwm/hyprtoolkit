@@ -100,7 +100,7 @@ namespace Hyprtoolkit {
         // false requests client-side mode, which, as hyprtoolkit draws no decorations, means an undecorated window.
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> serverSideDecorations(bool);
 
-        // only for HT_WINDOW_POPUP
+        // required for HT_WINDOW_POPUP. For HT_WINDOW_TOPLEVEL, optional: it's a child of that one, e.g. a dialog
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> parent(const Hyprutils::Memory::CSharedPointer<IWindow>& parent);
         Hyprutils::Memory::CSharedPointer<CWindowBuilder> pos(const Hyprutils::Math::Vector2D&);
 
