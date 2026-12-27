@@ -14,6 +14,7 @@ namespace Hyprtoolkit {
         bool                       animate = true;
         SP<ISystemIconDescription> icon;
         std::vector<uint8_t>       data;
+        std::string                cacheKey; // of the data, see CImageBuilder::data. Empty if it isn't cached
         SP<IScreencopyFrame>       screencopy;
         eImageFitMode              fitMode = IMAGE_FIT_MODE_STRETCH;
         CDynamicSize               size{CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}};
@@ -21,7 +22,7 @@ namespace Hyprtoolkit {
 
         void                       setPath(std::string&& value);
         void                       setIcon(const SP<ISystemIconDescription>& value);
-        void                       setData(std::vector<uint8_t>&& value);
+        void                       setData(std::vector<uint8_t>&& value, std::string&& key = "");
         void                       setScreencopy(const SP<IScreencopyFrame>& value);
     };
 

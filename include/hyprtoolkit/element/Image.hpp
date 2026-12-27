@@ -34,6 +34,9 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        path(std::string&&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        icon(const Hyprutils::Memory::CSharedPointer<ISystemIconDescription>&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        data(std::vector<uint8_t>&& data);
+        // the same, but images of the same key are the same image: they share their texture, and it's there right away
+        // if one of them still shows it. E.g. an url, with the size it was fetched at
+        Hyprutils::Memory::CSharedPointer<CImageBuilder> data(std::vector<uint8_t>&& data, std::string&& cacheKey);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        screencopy(const Hyprutils::Memory::CSharedPointer<IScreencopyFrame>&);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        a(float);
         Hyprutils::Memory::CSharedPointer<CImageBuilder>        fitMode(eImageFitMode);

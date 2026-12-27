@@ -56,6 +56,24 @@ TEST(Element, imageCacheStringEncodesFitMode) {
     EXPECT_EQ(a.getCacheString(), b.getCacheString());
 }
 
+TEST(Element, imageDataIsCachedOnlyUnderAKey) {
+    SImageImpl a, b;
+    a.data.setData({1, 2, 3});
+    b.data.setData({1, 2, 3});
+    EXPECT_NE(a.getCacheString(), b.getCacheString());
+
+    a.data.setData({1, 2, 3}, "mxc://example.org/avatar@64");
+    b.data.setData({4, 5, 6}, "mxc://example.org/avatar@64");
+    EXPECT_EQ(a.getCacheString(), b.getCacheString());
+
+    b.data.fitMode = IMAGE_FIT_MODE_COVER;
+    EXPECT_NE(a.getCacheString(), b.getCacheString());
+
+    // new data without a key isn't the old image
+    a.data.setData({1, 2, 3});
+    EXPECT_TRUE(a.data.cacheKey.empty());
+}
+
 TEST(Element, imageSourcesAreExclusive) {
     SImageData data;
     const auto icon = makeShared<CDummyIcon>();

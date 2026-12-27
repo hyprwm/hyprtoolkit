@@ -90,8 +90,8 @@ void CImageElement::renderTex() {
 
     const auto CACHE_STR = m_impl->getCacheString();
 
-    // embedded data has no identity, its buffer can be reused for another image
-    const bool CACHEABLE = m_impl->data.data.empty();
+    // embedded data has no identity unless it's given one, its buffer can be reused for another image
+    const bool CACHEABLE = m_impl->data.data.empty() || !m_impl->data.cacheKey.empty();
 
     const auto ASSET = CACHEABLE ? Asset::assetCache()->get(CACHE_STR) : nullptr;
     if (ASSET) {
@@ -247,11 +247,15 @@ void SImageImpl::postImageScheduleRecalc() {
 }
 
 std::string SImageImpl::getCacheString() {
-    if (!data.data.empty()) // uncacheable
-        return std::format("data-{:x}", rc<uintptr_t>(data.data.data()));
-
     // animations share their texture, so a still one can't share it with a playing one
     const auto STILL = data.animate ? "" : "-still";
+
+    if (!data.data.empty()) {
+        if (data.cacheKey.empty()) // uncacheable
+            return std::format("data-{:x}", rc<uintptr_t>(data.data.data()));
+
+        return std::format("data-{}-{}{}", data.cacheKey, sc<int>(data.fitMode), STILL);
+    }
 
     if (!data.icon)
         return data.path.ends_with(".svg") ? std::format("{}-{}x{}-{}{}", data.path, preferredSvgSize().x, preferredSvgSize().y, sc<int>(data.fitMode), STILL) :
