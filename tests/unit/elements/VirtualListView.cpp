@@ -184,6 +184,16 @@ TEST_F(CVirtualListViewTest, fewItemsSitAtTheBottomWhenAnchoredToEnd) {
     EXPECT_FLOAT_EQ(yOf(1), 60);
 }
 
+// it's a view of what's in it, which never makes it bigger however tall it is. Or what it's in would overflow
+TEST_F(CVirtualListViewTest, itemsDontSizeTheList) {
+    m_height = [](size_t) { return 5000.F; };
+    makeList(3, true);
+
+    const auto PREFERRED = SP<IElement>{m_list}->preferredSize(AREA.size(), false);
+    ASSERT_TRUE(PREFERRED.has_value());
+    EXPECT_LT(PREFERRED->y, AREA.h);
+}
+
 TEST_F(CVirtualListViewTest, dropsRemovedItems) {
     makeList(100);
 
