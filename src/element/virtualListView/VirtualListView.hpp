@@ -53,7 +53,9 @@ namespace Hyprtoolkit {
         double anchorTop(double viewHeight) const;
 
         // following the end as items are added
-        bool                                     pinnedToEnd = false;
+        bool pinnedToEnd = false;
+        // asked to be at the top, until the next layout measured what's around it
+        std::optional<size_t>                    scrollTarget;
 
         std::optional<std::pair<size_t, size_t>> notifiedRange;
 

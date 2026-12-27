@@ -118,6 +118,22 @@ TEST_F(CVirtualListViewTest, scrollsToAnIndex) {
     EXPECT_FLOAT_EQ(yOf(99), 60);
 }
 
+// at the top even when it and what's around it turn out other than estimated, e.g. it was just made taller
+TEST_F(CVirtualListViewTest, scrollsToAnIndexOfAnyHeightAnchoredToEnd) {
+    m_height = [](size_t index) { return index % 2 ? 15.F : 70.F; };
+    makeList(100, true);
+
+    m_list->scrollToIndex(50);
+    layout();
+    EXPECT_FLOAT_EQ(yOf(50), 0);
+
+    m_height = [](size_t index) { return index == 50 ? 500.F : (index % 2 ? 15.F : 70.F); };
+    m_list->updateItems(50);
+    m_list->scrollToIndex(50);
+    layout();
+    EXPECT_FLOAT_EQ(yOf(50), 0);
+}
+
 // e.g. older messages loaded at the top
 TEST_F(CVirtualListViewTest, keepsWhatsShownWhenItemsComeAbove) {
     makeList(100);
