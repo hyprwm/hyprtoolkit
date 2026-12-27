@@ -892,7 +892,7 @@ void COpenGLRenderer::renderBreadthfirst(SP<IElement> e) {
     static const auto DEBUG_LAYOUT = Env::envEnabled("HT_DEBUG_LAYOUT");
     CHyprColor        DEBUG_COLOR  = {Hyprgraphics::CColor::SHSL{.h = 0.0F, .s = 0.7F, .l = 0.5F}, 0.8F};
 
-    e->impl->breadthfirst([this, &DEBUG_COLOR](SP<IElement> el) {
+    e->impl->stackingOrder([this, &DEBUG_COLOR](SP<IElement> el) {
         if (el->impl->failedPositioning || !el->impl->shown())
             return;
 

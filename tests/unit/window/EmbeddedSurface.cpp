@@ -515,6 +515,52 @@ TEST_F(CEmbeddedSurfaceTest, staysHoveredOverWhatsInIt) {
     EXPECT_EQ(events, (std::vector<std::string>{"row enter", "button enter", "button leave", "row leave"}));
 }
 
+// what's over everything is drawn after the rest, however deep the rest goes
+TEST(Element, overlaysAreStackedLast) {
+    const auto root  = CNullBuilder::begin()->commence();
+    const auto a     = CNullBuilder::begin()->commence();
+    const auto a1    = CNullBuilder::begin()->commence();
+    const auto a11   = CNullBuilder::begin()->commence();
+    const auto over  = CNullBuilder::begin()->commence();
+    const auto over1 = CNullBuilder::begin()->commence();
+    over->setOverlay(true);
+
+    root->addChild(over);
+    root->addChild(a);
+    a->addChild(a1);
+    a1->addChild(a11);
+    over->addChild(over1);
+
+    std::vector<SP<IElement>> order;
+    root->impl->stackingOrder([&order](SP<IElement> e) { order.emplace_back(e); });
+
+    EXPECT_EQ(order, (std::vector<SP<IElement>>{root, a, a1, a11, over, over1}));
+}
+
+// and it gets the mouse before what's under it, however deep that is
+TEST_F(CEmbeddedSurfaceTest, overlaysGetTheMouseFirst) {
+    std::vector<std::string> events;
+
+    const auto               deep    = CNullBuilder::begin()->commence();
+    const auto               deeper  = CNullBuilder::begin()->commence();
+    const auto               overlay = CNullBuilder::begin()->commence();
+    deeper->setReceivesMouse(true);
+    overlay->setReceivesMouse(true);
+    overlay->setOverlay(true);
+    deeper->setMouseEnter([&events](const Vector2D&) { events.emplace_back("deeper"); });
+    overlay->setMouseEnter([&events](const Vector2D&) { events.emplace_back("overlay"); });
+
+    deep->addChild(deeper);
+    m_surface->rootElement()->addChild(deep);
+    m_surface->rootElement()->addChild(overlay);
+    SP<IElement>{deep}->reposition({0, 0, 100, 100});
+    SP<IElement>{deeper}->reposition({0, 0, 100, 100});
+    SP<IElement>{overlay}->reposition({0, 0, 100, 100});
+
+    m_surface->pointerEnter({50, 50});
+    EXPECT_EQ(events, (std::vector<std::string>{"overlay"}));
+}
+
 TEST_F(CEmbeddedSurfaceTest, hoverLeavesBeforeEntering) {
     EXPECT_EQ(hoverAcross(m_surface, false, false), (std::vector<std::string>{"A enter", "A leave", "B enter"}));
 }

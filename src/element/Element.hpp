@@ -40,6 +40,7 @@ namespace Hyprtoolkit {
         bool                                                     userRequestedDrops      = false;
         std::optional<ePointerShape>                             userPointerShape;
         bool                                                     grouped          = false;
+        bool                                                     overlay          = false;
         bool                                                     hasBeenPresented = false;
         bool                                                     visible          = true;
 
@@ -105,6 +106,7 @@ namespace Hyprtoolkit {
         //
         void                      bfHelper(std::vector<SP<IElement>> elements, const std::function<void(SP<IElement>)>& fn);
         void                      breadthfirst(const std::function<void(SP<IElement>)>& fn);
+        void                      stackingOrder(const std::function<void(SP<IElement>)>& fn); // overlays last, what's drawn later is on top
         void                      setWindow(SP<IToolkitWindow> w);
         void                      attachChild(SP<IElement> child, size_t index);
         void                      adoptChildren(); // children added before self was set don't know their parent
