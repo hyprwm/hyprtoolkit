@@ -45,9 +45,12 @@ namespace Hyprtoolkit {
         std::vector<SP<IElement>> retired;
 
         // where the view is: its top is anchorDelta below the top of the anchor item. Not in pixels from the
-        // top, so items changing above don't move what's shown
+        // top, so items changing above don't move what's shown. Anchored to the end, it's the view's bottom
+        // instead, like a chat: what's read stays when older items come in anywhere above it
         size_t anchorIndex = 0;
         double anchorDelta = 0;
+        // where the anchor item's top is from the view's
+        double anchorTop(double viewHeight) const;
 
         // following the end as items are added
         bool                                     pinnedToEnd = false;

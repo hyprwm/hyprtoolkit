@@ -177,6 +177,23 @@ TEST_F(CVirtualListViewTest, followsTheEndUntilScrolledAway) {
     EXPECT_FLOAT_EQ(yOf(103), 60);
 }
 
+// a chat at its very top, when older messages come in under the date that stays first: what was read stays put
+TEST_F(CVirtualListViewTest, chatKeepsWhatsShownWhenItemsComeUnderItsTop) {
+    makeList(100, true);
+
+    m_list->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = -100000.F, .source = Input::AXIS_SOURCE_FINGER});
+    layout();
+    ASSERT_FLOAT_EQ(yOf(0), 0);
+
+    const auto SHOWN = m_elements.at(1);
+    const auto Y     = SHOWN->impl->position.y;
+    m_list->insertItems(1, 20);
+    layout();
+
+    EXPECT_FLOAT_EQ(SHOWN->impl->position.y, Y);
+    EXPECT_TRUE(std::ranges::contains(m_list->impl->children, SP<IElement>{SHOWN}));
+}
+
 TEST_F(CVirtualListViewTest, fewItemsSitAtTheBottomWhenAnchoredToEnd) {
     makeList(2, true);
 
