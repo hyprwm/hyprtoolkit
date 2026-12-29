@@ -35,6 +35,45 @@ TEST(Element, text) {
     text.reset();
 }
 
+TEST(Element, textLinksAreWhereTheyAreShown) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text =
+        CTextBuilder::begin()->text(R"(<b>é &amp; <i>so</i> <a href="https://hypr.land">one &lt;<i>link</i></a></b>, &#39;<a href="https://x.org">two</a>&#39;)")->commence();
+    const auto SHOWN = std::string{pango_layout_get_text(text->m_impl->pangoData.layout)};
+    const auto OF    = [&](const STextLink& link) { return SHOWN.substr(link.begin, link.end - link.begin); };
+
+    ASSERT_EQ(text->m_impl->parsedLinks.size(), 2);
+    EXPECT_EQ(OF(text->m_impl->parsedLinks[0]), "one <link");
+    EXPECT_EQ(OF(text->m_impl->parsedLinks[1]), "two");
+}
+
+TEST(Element, textLinksAreHoveredOnEveryLine) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text    = CTextBuilder::begin()->text(R"(<b>before</b> <a href="https://hypr.land">a link that wraps</a> after)")->noEllipsize(true)->commence();
+    const auto NATURAL = text->preferredSize({0, 0}).value();
+    g_positioner->position(text, {0, 0, std::floor(NATURAL.x / 2), NATURAL.y * 4});
+    text->m_impl->recheckTextBoxes();
+
+    const auto& LINK  = text->m_impl->parsedLinks.at(0);
+    const auto  BOXES = text->m_impl->getRangeBoxes(LINK.begin, LINK.end);
+    ASSERT_GE(BOXES.size(), 2);
+    EXPECT_GT(BOXES[1].y, BOXES[0].y);
+
+    const auto HOVERS = [&](const Vector2D& pos) {
+        text->impl->m_externalEvents.mouseMove.emit(pos);
+        return text->m_impl->hoveredTextLink != nullptr;
+    };
+
+    for (const auto& box : BOXES) {
+        EXPECT_TRUE(HOVERS(box.middle()));
+    }
+
+    EXPECT_FALSE(HOVERS(text->m_impl->getCharBox(0).middle()));
+    EXPECT_FALSE(HOVERS(text->m_impl->getCharBox(LINK.end + 2).middle()));
+}
+
 class CDummyTexture final : public IRendererTexture {
   public:
     size_t id() override {
