@@ -37,6 +37,8 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CTextBuilder> size(CDynamicSize&&);
         Hyprutils::Memory::CSharedPointer<CTextBuilder> async(bool x);
         Hyprutils::Memory::CSharedPointer<CTextBuilder> interactable(bool x);
+        // whether it can be selected with the mouse and copied with ctrl + c, off by default
+        Hyprutils::Memory::CSharedPointer<CTextBuilder> selectable(bool x);
 
         Hyprutils::Memory::CSharedPointer<CTextElement> commence();
 
@@ -72,6 +74,7 @@ namespace Hyprtoolkit {
         virtual bool                                           positioningDependsOnChild();
         virtual void                                           recheckColor();
         virtual bool                                           acceptsMouseInput();
+        virtual bool                                           acceptsKeyboardInput();
         virtual std::function<ePointerShape()>                 pointerShapeFn();
 
         Hyprutils::Memory::CUniquePointer<STextImpl>           m_impl;

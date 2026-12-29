@@ -9,6 +9,7 @@
 #include <layout/Positioner.hpp>
 #include <renderer/RendererTexture.hpp>
 #include <resource/assetCache/TextCache.hpp>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "../tricks/Tricks.hpp"
 #include "element/Element.hpp"
@@ -72,6 +73,142 @@ TEST(Element, textLinksAreHoveredOnEveryLine) {
 
     EXPECT_FALSE(HOVERS(text->m_impl->getCharBox(0).middle()));
     EXPECT_FALSE(HOVERS(text->m_impl->getCharBox(LINK.end + 2).middle()));
+}
+
+class CRecordingClipboard final : public IClipboard {
+  public:
+    void setText(const std::string& text) override {
+        m_text = text;
+    }
+
+    std::string getText() override {
+        return m_text;
+    }
+
+    std::string m_text;
+};
+
+class CSelectableTextTest : public testing::Test {
+  protected:
+    void SetUp() override {
+        Tests::Tricks::createBackendSupport();
+        g_backendServices            = makeUnique<SBackendServices>(makeDefaultBackendServices());
+        g_backendServices->clipboard = m_clipboard;
+    }
+
+    void TearDown() override {
+        g_backendServices.reset();
+    }
+
+    void show(std::string&& markup) {
+        m_text = CTextBuilder::begin()->text(std::move(markup))->selectable(true)->commence();
+
+        const auto SIZE = m_text->preferredSize({0, 0}).value();
+        g_positioner->position(m_text, {0, 0, SIZE.x, SIZE.y});
+        m_text->m_impl->recheckTextBoxes();
+    }
+
+    // the left edge of a character
+    Vector2D at(size_t offset) {
+        const auto BOX = m_text->m_impl->getCharBox(offset);
+        return {BOX.x + 1, BOX.y + (BOX.h / 2)};
+    }
+
+    void button(const Vector2D& pos, bool down, uint32_t clicks = 1) {
+        m_text->impl->m_externalEvents.mouseButton2.emit({.button = Input::MOUSE_BUTTON_LEFT, .down = down, .local = pos, .clickCount = clicks});
+    }
+
+    void drag(const Vector2D& from, const Vector2D& to) {
+        button(from, true);
+        m_text->impl->m_externalEvents.mouseMove.emit(to);
+        button(to, false);
+    }
+
+    std::string copied() {
+        m_clipboard->m_text = "";
+        m_text->impl->m_externalEvents.key.emit({.xkbKeysym = XKB_KEY_c, .modMask = Input::HT_MODIFIER_CTRL});
+        return m_clipboard->m_text;
+    }
+
+    SP<CRecordingClipboard> m_clipboard = makeShared<CRecordingClipboard>();
+    SP<CTextElement>        m_text;
+};
+
+TEST_F(CSelectableTextTest, copiesWhatWasDraggedOver) {
+    show("one <b>é &amp; two</b> three");
+    EXPECT_TRUE(m_text->acceptsMouseInput());
+    EXPECT_TRUE(m_text->acceptsKeyboardInput());
+    EXPECT_EQ(m_text->pointerShapeFn()(), HT_POINTER_TEXT);
+
+    const std::string SHOWN = "one é & two three";
+    const auto        FROM = SHOWN.find("é"), TO = SHOWN.find(" three");
+
+    drag(at(FROM), at(TO));
+    EXPECT_EQ(copied(), "é & two");
+
+    // and the other way around
+    drag(at(TO), at(FROM));
+    EXPECT_EQ(copied(), "é & two");
+
+    // it's over once the mouse is let go
+    m_text->impl->m_externalEvents.mouseMove.emit(at(0));
+    EXPECT_EQ(copied(), "é & two");
+}
+
+TEST_F(CSelectableTextTest, clicksSelectWordsAndEverything) {
+    show("it isn't <i>über</i> nice");
+    const std::string SHOWN = "it isn't über nice";
+
+    button(at(SHOWN.find("n't")), true, 2);
+    EXPECT_EQ(copied(), "isn't");
+
+    button(at(SHOWN.find("ber")), true, 2);
+    EXPECT_EQ(copied(), "über");
+
+    button(at(0), true, 3);
+    EXPECT_EQ(copied(), SHOWN);
+
+    button(at(0), true);
+    EXPECT_EQ(copied(), "");
+}
+
+TEST_F(CSelectableTextTest, losesTheSelectionWithTheFocusOrText) {
+    show("hello");
+    button(at(0), true, 3);
+    m_text->impl->m_externalEvents.keyboardLeave.emit();
+    EXPECT_FALSE(m_text->m_impl->hasSelection());
+
+    button(at(0), true, 3);
+    m_text->setText("hi");
+    EXPECT_FALSE(m_text->m_impl->hasSelection());
+}
+
+TEST_F(CSelectableTextTest, linksCanBeSelected) {
+    show(R"(see <a href="https://hypr.land">a link</a>)");
+
+    m_text->impl->m_externalEvents.mouseMove.emit(at(6));
+    EXPECT_EQ(m_text->pointerShapeFn()(), HT_POINTER_POINTER);
+
+    // a shaky click isn't a selection
+    button(at(6), true);
+    m_text->impl->m_externalEvents.mouseMove.emit(at(6) + Vector2D{2, 0});
+    EXPECT_FALSE(m_text->m_impl->hasSelection());
+
+    m_text->impl->m_externalEvents.mouseMove.emit(at(10));
+    EXPECT_EQ(m_text->pointerShapeFn()(), HT_POINTER_TEXT);
+    button(at(10), false);
+    EXPECT_EQ(copied(), "link");
+}
+
+TEST(Element, textIsntSelectableByDefault) {
+    Tests::Tricks::createBackendSupport();
+
+    const auto text = CTextBuilder::begin()->text("hello")->commence();
+    EXPECT_FALSE(text->acceptsMouseInput());
+    EXPECT_FALSE(text->acceptsKeyboardInput());
+
+    text->impl->m_externalEvents.mouseButton2.emit({.button = Input::MOUSE_BUTTON_LEFT, .clickCount = 3});
+    EXPECT_FALSE(text->m_impl->hasSelection());
 }
 
 class CDummyTexture final : public IRendererTexture {

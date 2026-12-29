@@ -32,7 +32,11 @@ namespace Hyprtoolkit {
         std::function<void()>                    callback; // called after resource is loaded
         bool                                     async = false;
         std::optional<bool>                      interactable;
+        bool                                     selectable = false;
     };
+
+    // behind what's selected, in textboxes too
+    CHyprColor selectionColor();
 
     struct STextLink {
         uint64_t                 begin = 0, end = 0; // in the shown text, not its markup
@@ -63,6 +67,7 @@ namespace Hyprtoolkit {
         std::string                                                                                    parsedText;
         std::vector<STextLink>                                                                         parsedLinks;
         STextLink*                                                                                     hoveredTextLink = nullptr;
+        STextLink*                                                                                     pressedTextLink = nullptr;
 
         WP<CTextElement>                                                                               self;
 
@@ -83,6 +88,11 @@ namespace Hyprtoolkit {
         Hyprutils::Math::CBox                                                                          paintedBox;
 
         Hyprutils::Math::Vector2D                                                                      lastCursorPos;
+
+        // offsets in the shown text. It goes from where the mouse was pressed, which can be the end of it
+        size_t                                                                                         selectAnchor = 0, selectHead = 0;
+        bool                                                                                           selecting    = false; // the mouse is down
+        Hyprutils::Math::Vector2D                                                                      pressPos;
 
         bool                                                                                           waitingForTex         = false;
         bool                                                                                           colorAnimationEnabled = false;
@@ -108,8 +118,15 @@ namespace Hyprtoolkit {
         Asset::STextCacheKey                                                                           cacheKey(const Hyprgraphics::CTextResource::STextResourceData& resData);
         void                                                                                           parseText();
         void                                                                                           recheckTextBoxes();
-        void                                                                                           onMouseDown();
-        void                                                                                           onMouseMove();
+        void                                                                                           onMouseButton(const Input::SMouseButtonEvent& ev);
+        void                                                                                           onMouseMove(const Hyprutils::Math::Vector2D& pos);
+        void                                                                                           onKey(const Input::SKeyboardKeyEvent& ev);
+        std::string_view                                                                               shownText();
+        void                                                                                           select(size_t anchor, size_t head);
+        std::pair<size_t, size_t>                                                                      selection(); // begin and end, the same if there's none
+        bool                                                                                           hasSelection();
+        std::pair<size_t, size_t>                                                                      wordAt(const Hyprutils::Math::Vector2D& pos);
+        Hyprutils::Math::CBox                                                                          textBox(); // where the text is drawn, which isn't all of our box
         Hyprutils::Math::Vector2D                                                                      applyClampSize(Hyprutils::Math::Vector2D);
         Hyprutils::Math::Vector2D                                                                      naturalSize();
         Hyprutils::Math::Vector2D                                                                      naturalPixelSize();

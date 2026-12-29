@@ -75,6 +75,11 @@ SP<CTextBuilder> CTextBuilder::interactable(bool x) {
     return m_self.lock();
 }
 
+SP<CTextBuilder> CTextBuilder::selectable(bool x) {
+    m_data->selectable = x;
+    return m_self.lock();
+}
+
 SP<CTextElement> CTextBuilder::commence() {
     if (m_element) {
         m_element->replaceData(*m_data);
