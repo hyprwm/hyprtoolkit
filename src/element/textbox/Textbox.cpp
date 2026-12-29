@@ -706,11 +706,7 @@ void STextboxImpl::updateSelect() {
         float width = endBox.x - beginBox.x;
 
         auto  selectBg = CRectangleBuilder::begin()
-                             ->color([] {
-                                auto x = g_palette->m_colors.accent.darken(0.4F);
-                                x.a    = 0.5F;
-                                return x;
-                             })
+                             ->color([] { return selectionColor(); })
                              ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {width, beginBox.h}})
                              ->commence();
 
@@ -751,11 +747,7 @@ void STextboxImpl::updateSelect() {
 
             if (width > 0) {
                 auto selectBg = CRectangleBuilder::begin()
-                                    ->color([] {
-                                        auto x = g_palette->m_colors.accent.darken(0.4F);
-                                        x.a    = 0.5F;
-                                        return x;
-                                    })
+                                    ->color([] { return selectionColor(); })
                                     ->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {width, lineStartBox.h}})
                                     ->commence();
 

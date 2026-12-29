@@ -8,6 +8,7 @@
 #include <hyprtoolkit/system/DesktopMethods.hpp>
 #include <hyprgraphics/color/Color.hpp>
 #include <pango/pango.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "../../window/ToolkitWindow.hpp"
 #include "../../layout/Positioner.hpp"
@@ -27,6 +28,15 @@
 
 using namespace Hyprtoolkit;
 using namespace Hyprgraphics;
+
+// the mouse has to go this far for a click to be a selection, so a shaky one still opens a link
+constexpr float SELECT_THRESHOLD = 4.F;
+
+CHyprColor      Hyprtoolkit::selectionColor() {
+    auto color = g_palette->m_colors.accent.darken(0.4F);
+    color.a    = 0.5F;
+    return color;
+}
 
 SP<CTextElement> CTextElement::create(const STextData& data) {
     auto p                          = SP<CTextElement>(new CTextElement(data));
@@ -52,17 +62,10 @@ CTextElement::CTextElement(const STextData& data) : IElement(), m_impl(makeUniqu
     m_impl->setPangoData();
     m_impl->parseText();
 
-    impl->m_externalEvents.mouseMove.listenStatic([this](const Vector2D& pos) {
-        m_impl->lastCursorPos = pos;
-        m_impl->onMouseMove();
-    });
-
-    impl->m_externalEvents.mouseButton.listenStatic([this](const Input::eMouseButton button, bool down) {
-        if (!down)
-            return;
-
-        m_impl->onMouseDown();
-    });
+    impl->m_externalEvents.mouseMove.listenStatic([this](const Vector2D& pos) { m_impl->onMouseMove(pos); });
+    impl->m_externalEvents.mouseButton2.listenStatic([this](const Input::SMouseButtonEvent& ev) { m_impl->onMouseButton(ev); });
+    impl->m_externalEvents.key.listenStatic([this](const Input::SKeyboardKeyEvent& ev) { m_impl->onKey(ev); });
+    impl->m_externalEvents.keyboardLeave.listenStatic([this] { m_impl->select(0, 0); });
 }
 
 CTextElement::~CTextElement() = default;
@@ -98,6 +101,8 @@ void CTextElement::replaceData(const STextData& data) {
         m_impl->setPangoFont();
     if (TEXT_DIFFERENT)
         m_impl->parseText();
+    if (!data.selectable)
+        m_impl->select(0, 0);
 
     if (m_impl->colorAnimationEnabled) {
         if (m_impl->color->isBeingAnimated() && (m_impl->color->getConfig() != m_impl->colorAnimationConfig || (m_impl->color->isSpringCurve() && m_impl->color->goal() != COLOR)))
@@ -165,20 +170,19 @@ void CTextElement::paint() {
         impl->damageEntire();
     }
 
-    CBox     renderBox      = impl->position;
-    Vector2D texSizeLogical = m_impl->size / impl->window->scale();
-    if (impl->positionFlags & HT_POSITION_FLAG_HCENTER)
-        renderBox.translate({(renderBox.size() - texSizeLogical).x / 2, 0.F});
-    if (impl->positionFlags & HT_POSITION_FLAG_VCENTER)
-        renderBox.translate({0.F, (renderBox.size() - texSizeLogical).y / 2});
-    renderBox.w = texSizeLogical.x;
-    renderBox.h = texSizeLogical.y;
+    const auto renderBox = m_impl->textBox();
 
     // our box is all that's damaged otherwise, so what's drawn past it would stay there
     if (renderBox != m_impl->paintedBox) {
         impl->window->damage(m_impl->paintedBox.copy().expand(2));
         impl->window->damage(renderBox.copy().expand(2));
         m_impl->paintedBox = renderBox;
+    }
+
+    if (const auto [BEGIN, END] = m_impl->selection(); BEGIN != END) {
+        for (const auto& box : m_impl->getRangeBoxes(BEGIN, END)) {
+            g_renderer->renderRectangle({.box = box.copy().translate(renderBox.pos()), .color = selectionColor()});
+        }
     }
 
     const auto COLOR = m_impl->color->value();
@@ -272,11 +276,20 @@ std::optional<Vector2D> CTextElement::minimumSize(const Hyprutils::Math::Vector2
 }
 
 bool CTextElement::acceptsMouseInput() {
-    return m_impl->data.interactable.value_or(!m_impl->parsedLinks.empty()) || IElement::acceptsMouseInput();
+    return m_impl->data.interactable.value_or(m_impl->data.selectable || !m_impl->parsedLinks.empty()) || IElement::acceptsMouseInput();
+}
+
+bool CTextElement::acceptsKeyboardInput() {
+    return m_impl->data.selectable;
 }
 
 std::function<ePointerShape()> CTextElement::pointerShapeFn() {
-    return [this] { return m_impl->hoveredTextLink ? HT_POINTER_POINTER : HT_POINTER_ARROW; };
+    return [this] {
+        if (m_impl->hoveredTextLink && !m_impl->hasSelection())
+            return HT_POINTER_POINTER;
+
+        return m_impl->data.selectable ? HT_POINTER_TEXT : HT_POINTER_ARROW;
+    };
 }
 
 bool CTextElement::positioningDependsOnChild() {
@@ -655,6 +668,8 @@ static size_t shownLength(std::string_view markup) {
 void STextImpl::parseText() {
     parsedLinks.clear();
     hoveredTextLink = nullptr;
+    pressedTextLink = nullptr;
+    select(0, 0);
 
     if (!data.markup) {
         parsedText = Markup::escape(data.text);
@@ -734,19 +749,50 @@ void STextImpl::recheckTextBoxes() {
     }
 }
 
-void STextImpl::onMouseDown() {
-    if (!hoveredTextLink)
-        return;
+static void openLink(const std::string& link) {
+    g_logger->log(HT_LOG_DEBUG, "TextImpl: opening link {}", link);
 
-    g_logger->log(HT_LOG_DEBUG, "STextImpl::onMouseDown: running link {}", hoveredTextLink->link);
-
-    auto ret = DesktopMethods::openLink(hoveredTextLink->link);
-
-    if (!ret)
-        g_logger->log(HT_LOG_ERROR, "STextImpl::onMouseDown: failed to open link, ret: {}", ret.error());
+    if (const auto RET = DesktopMethods::openLink(link); !RET)
+        g_logger->log(HT_LOG_ERROR, "TextImpl: failed to open link, ret: {}", RET.error());
 }
 
-void STextImpl::onMouseMove() {
+void STextImpl::onMouseButton(const Input::SMouseButtonEvent& ev) {
+    if (ev.button != Input::MOUSE_BUTTON_LEFT)
+        return;
+
+    // it might have moved under the mouse
+    onMouseMove(ev.local);
+
+    if (!ev.down) {
+        selecting = false;
+
+        const auto LINK = std::exchange(pressedTextLink, nullptr);
+        if (LINK && LINK == hoveredTextLink && !hasSelection())
+            openLink(LINK->link);
+
+        return;
+    }
+
+    pressedTextLink = hoveredTextLink;
+
+    if (!data.selectable)
+        return;
+
+    if (ev.clickCount > 2)
+        select(0, shownText().size());
+    else if (ev.clickCount == 2) {
+        const auto [BEGIN, END] = wordAt(lastCursorPos);
+        select(BEGIN, END);
+    } else {
+        const auto OFFSET = vecToOffset(lastCursorPos * lastScale).value_or(0);
+        select(OFFSET, OFFSET);
+        pressPos  = lastCursorPos;
+        selecting = true;
+    }
+}
+
+void STextImpl::onMouseMove(const Vector2D& pos) {
+    lastCursorPos   = pos - (textBox().pos() - self->impl->position.pos());
     hoveredTextLink = nullptr;
 
     for (auto& link : parsedLinks) {
@@ -756,6 +802,85 @@ void STextImpl::onMouseMove() {
         hoveredTextLink = &link;
         break;
     }
+
+    if (!selecting || (!hasSelection() && pressPos.distanceSq(lastCursorPos) < SELECT_THRESHOLD * SELECT_THRESHOLD))
+        return;
+
+    select(selectAnchor, vecToOffset(lastCursorPos * lastScale).value_or(selectHead));
+}
+
+void STextImpl::onKey(const Input::SKeyboardKeyEvent& ev) {
+    if (!ev.down || !hasSelection() || !(ev.modMask & Input::HT_MODIFIER_CTRL) || (ev.xkbKeysym != XKB_KEY_C && ev.xkbKeysym != XKB_KEY_c))
+        return;
+
+    if (!g_backendServices || !g_backendServices->clipboard)
+        return;
+
+    const auto [BEGIN, END] = selection();
+    g_backendServices->clipboard->setText(std::string{shownText().substr(BEGIN, END - BEGIN)});
+}
+
+std::string_view STextImpl::shownText() {
+    return pango_layout_get_text(pangoData.layout);
+}
+
+void STextImpl::select(size_t anchor, size_t head) {
+    if (anchor == selectAnchor && head == selectHead)
+        return;
+
+    selectAnchor = anchor;
+    selectHead   = head;
+
+    if (self)
+        self->impl->damageEntire();
+}
+
+std::pair<size_t, size_t> STextImpl::selection() {
+    return std::minmax(selectAnchor, selectHead);
+}
+
+bool STextImpl::hasSelection() {
+    return selectAnchor != selectHead;
+}
+
+std::pair<size_t, size_t> STextImpl::wordAt(const Vector2D& pos) {
+    const auto TEXT = shownText();
+    if (TEXT.empty())
+        return {0, 0};
+
+    int index = 0, trailing = 0;
+    pango_layout_xy_to_index(pangoData.layout, sc<int>(pos.x * lastScale * PANGO_SCALE), sc<int>(pos.y * lastScale * PANGO_SCALE), &index, &trailing);
+
+    // these are per character, and one more for the end
+    int        count = 0;
+    const auto ATTRS = pango_layout_get_log_attrs_readonly(pangoData.layout, &count);
+    const auto LAST  = count - 1;
+
+    int        begin = std::min(sc<int>(g_utf8_pointer_to_offset(TEXT.data(), TEXT.data() + index)), LAST - 1);
+    int        end   = begin + 1;
+
+    while (begin > 0 && !ATTRS[begin].is_word_boundary) {
+        begin--;
+    }
+
+    while (end < LAST && !ATTRS[end].is_word_boundary) {
+        end++;
+    }
+
+    return {g_utf8_offset_to_pointer(TEXT.data(), begin) - TEXT.data(), g_utf8_offset_to_pointer(TEXT.data(), end) - TEXT.data()};
+}
+
+CBox STextImpl::textBox() {
+    CBox       box   = self->impl->position;
+    const auto SIZE  = size / lastScale;
+    const auto FLAGS = self->impl->positionFlags;
+
+    if (FLAGS & IElement::HT_POSITION_FLAG_HCENTER)
+        box.translate({(box.size() - SIZE).x / 2, 0.F});
+    if (FLAGS & IElement::HT_POSITION_FLAG_VCENTER)
+        box.translate({0.F, (box.size() - SIZE).y / 2});
+
+    return {box.pos(), SIZE};
 }
 
 Vector2D STextImpl::naturalSize() {
