@@ -35,7 +35,7 @@ namespace Hyprtoolkit {
     };
 
     struct STextLink {
-        uint64_t                 begin = 0, end = 0;
+        uint64_t                 begin = 0, end = 0; // in the shown text, not its markup
         std::string              link;
         Hyprutils::Math::CRegion region;
     };
@@ -89,6 +89,7 @@ namespace Hyprtoolkit {
         bool                                                                                           renderColorAtPaint    = false;
 
         Hyprutils::Math::CBox                                                                          getCharBox(size_t offset);
+        std::vector<Hyprutils::Math::CBox>                                                             getRangeBoxes(size_t begin, size_t end); // one per line, more if directions are mixed
         std::optional<size_t>                                                                          vecToOffset(const Hyprutils::Math::Vector2D& vec);
         float                                                                                          getCursorPos(size_t offset);
         float                                                                                          getCursorPos(const Hyprutils::Math::Vector2D& click);

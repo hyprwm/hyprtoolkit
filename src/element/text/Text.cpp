@@ -1,5 +1,6 @@
 #include "Text.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <glib-object.h>
 #include <hyprtoolkit/core/Markup.hpp>
@@ -408,6 +409,42 @@ CBox STextImpl::getCharBox(size_t offset) {
     return charBox;
 }
 
+std::vector<CBox> STextImpl::getRangeBoxes(size_t begin, size_t end) {
+    std::vector<CBox> boxes;
+
+    const auto        ITER = pango_layout_get_iter(pangoData.layout);
+
+    do {
+        const auto LINE       = pango_layout_iter_get_line_readonly(ITER);
+        const auto LINE_BEGIN = sc<size_t>(LINE->start_index);
+
+        // past the line, pango's ranges go on to the edge of the layout
+        const auto FROM = std::max(begin, LINE_BEGIN);
+        const auto TO   = std::min(end, LINE_BEGIN + LINE->length);
+        if (FROM >= TO)
+            continue;
+
+        PangoRectangle logical;
+        pango_layout_iter_get_line_extents(ITER, nullptr, &logical);
+
+        // more than one if it's of mixed directions
+        int* ranges = nullptr;
+        int  count  = 0;
+        pango_layout_line_get_x_ranges(LINE, FROM, TO, &ranges, &count);
+
+        for (int i = 0; i < count; ++i) {
+            const int LEFT = ranges[i * 2], RIGHT = ranges[(i * 2) + 1];
+            boxes.emplace_back(CBox{sc<double>(LEFT), sc<double>(logical.y), sc<double>(RIGHT - LEFT), sc<double>(logical.height)}.scale(1.0 / (PANGO_SCALE * lastScale)));
+        }
+
+        g_free(ranges);
+    } while (pango_layout_iter_next_line(ITER));
+
+    pango_layout_iter_free(ITER);
+
+    return boxes;
+}
+
 std::optional<size_t> STextImpl::vecToOffset(const Vector2D& vec) {
     auto LAYOUT = pangoData.layout;
 
@@ -592,6 +629,29 @@ static std::string formatColor(uint32_t col) {
     return std::format("#{0:08x}", ((col & 0x00ffffffu) << 8) | (col >> 24));
 }
 
+// how long the text of whole tags' worth of markup is, in bytes
+static size_t shownLength(std::string_view markup) {
+    // tags might be closed only later on, which isn't valid on its own
+    std::string untagged;
+    bool        inTag = false;
+    for (const auto& c : markup) {
+        if (c == '<')
+            inTag = true;
+        else if (c == '>' && inTag)
+            inTag = false;
+        else if (!inTag)
+            untagged += c;
+    }
+
+    char* text = nullptr;
+    if (!pango_parse_markup(untagged.c_str(), -1, 0, nullptr, &text, nullptr, nullptr))
+        return untagged.size();
+
+    const auto LENGTH = std::string_view{text}.size();
+    g_free(text);
+    return LENGTH;
+}
+
 void STextImpl::parseText() {
     parsedLinks.clear();
     hoveredTextLink = nullptr;
@@ -603,6 +663,7 @@ void STextImpl::parseText() {
     }
 
     size_t      lastTagClose = 0;
+    size_t      shown        = 0; // of newString
     const auto& ORIGINAL     = data.text;
     std::string newString;
 
@@ -615,7 +676,9 @@ void STextImpl::parseText() {
             break;
         }
 
-        newString += ORIGINAL.substr(lastTagClose, tagOpen - lastTagClose);
+        const std::string_view BEFORE = std::string_view{ORIGINAL}.substr(lastTagClose, tagOpen - lastTagClose);
+        newString += BEFORE;
+        shown += shownLength(BEFORE);
 
         // find the close
         size_t linkOpen  = tagOpen + 9;
@@ -641,17 +704,18 @@ void STextImpl::parseText() {
         if (contentClose == std::string::npos)
             break; // broken tag
 
-        std::string replaceWith = std::format("<u><span foreground=\"{}\">{}</span></u>", formatColor(g_palette->m_colors.linkText.getAsHex()),
-                                              std::string_view{ORIGINAL}.substr(contentOpen, contentClose - contentOpen));
+        const std::string_view CONTENT = std::string_view{ORIGINAL}.substr(contentOpen, contentClose - contentOpen);
+        const auto             LENGTH  = shownLength(CONTENT);
 
         parsedLinks.emplace_back(STextLink{
-            .begin = newString.size(),
-            .end   = newString.size() + replaceWith.size(),
+            .begin = shown,
+            .end   = shown + LENGTH,
             // it's markup, so e.g. an & in it is &amp;
             .link = Markup::unescape(LINK),
         });
 
-        newString += replaceWith;
+        newString += std::format("<u><span foreground=\"{}\">{}</span></u>", formatColor(g_palette->m_colors.linkText.getAsHex()), CONTENT);
+        shown += LENGTH;
 
         lastTagClose = contentClose + 4;
     }
@@ -664,8 +728,7 @@ void STextImpl::parseText() {
 void STextImpl::recheckTextBoxes() {
     for (auto& link : parsedLinks) {
         link.region.clear();
-        for (size_t i = link.begin; i < link.end + 1; ++i) {
-            auto box = getCharBox(i);
+        for (const auto& box : getRangeBoxes(link.begin, link.end)) {
             link.region.add(box);
         }
     }
