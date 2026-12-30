@@ -10,6 +10,7 @@
 #include "hyprtoolkit/element/ColumnLayout.hpp"
 #include "hyprtoolkit/element/Null.hpp"
 #include "hyprtoolkit/element/RowLayout.hpp"
+#include "hyprtoolkit/element/VirtualListView.hpp"
 #include "window/EmbeddedSurface.hpp"
 
 #include "../tricks/TestBackend.hpp"
@@ -1145,4 +1146,36 @@ TEST_F(CEmbeddedSurfaceTest, detachedElementDoesNotDropRootReposition) {
     m_surface->onPreRender();
 
     EXPECT_EQ(child->size(), (Vector2D{80, 50}));
+}
+
+// a list keeps its old items until it's laid out, which can be in the same pass they were scheduled for
+TEST_F(CEmbeddedSurfaceTest, elementCanDieDuringTheRepositionPass) {
+    Tests::Tricks::createBackendSupport();
+    m_surface->resize({200, 100}, {200, 100}, 1.F);
+
+    WP<IElement> item;
+    const auto   list = CVirtualListViewBuilder::begin()
+                            ->itemCount(1)
+                            ->itemFactory([&item](size_t) {
+                              const auto element = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_ABSOLUTE, {1, 40}})->commence();
+                              item               = element;
+                              return element;
+                            })
+                            ->commence();
+    m_surface->rootElement()->addChild(list);
+    m_surface->onPreRender();
+
+    const auto OLD = item;
+    ASSERT_TRUE(OLD);
+
+    m_surface->m_needsReposition.clear();
+    m_surface->scheduleReposition(m_surface->rootElement());
+    m_surface->scheduleReposition(OLD);
+    list->updateItems(0);
+    ASSERT_TRUE(OLD);
+
+    m_surface->onPreRender();
+
+    EXPECT_FALSE(OLD);
+    EXPECT_TRUE(item);
 }
