@@ -141,7 +141,12 @@ void IToolkitWindow::onPreRender() {
     // picked up in the next frame
     const auto needed = std::exchange(m_needsReposition, {});
     for (const auto& e : needed) {
-        g_positioner->repositionNeeded(e.lock());
+        // laying out the ones before it can drop it, e.g. a list's old items
+        const auto ELEMENT = e.lock();
+        if (!ELEMENT)
+            continue;
+
+        g_positioner->repositionNeeded(ELEMENT);
     }
 
     // what's under a still cursor might have moved, e.g. when scrolling
