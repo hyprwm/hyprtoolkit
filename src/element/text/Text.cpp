@@ -363,11 +363,12 @@ void STextImpl::setPangoAlign() {
         pango_layout_set_alignment(pangoData.layout, PANGO_ALIGN_RIGHT);
 }
 
-void STextImpl::setPangoText() {
+bool STextImpl::setPangoText() {
     PangoAttrList* attrList = nullptr;
     GError*        gError   = nullptr;
     char*          buf      = nullptr;
-    if (pango_parse_markup(parsedText.c_str(), -1, 0, &attrList, &buf, nullptr, &gError))
+    const bool     VALID    = pango_parse_markup(parsedText.c_str(), -1, 0, &attrList, &buf, nullptr, &gError);
+    if (VALID)
         pango_layout_set_text(pangoData.layout, buf, -1);
     else {
         g_error_free(gError);
@@ -383,6 +384,8 @@ void STextImpl::setPangoText() {
     pango_attr_list_insert(attrList, pango_attr_scale_new(1));
     pango_layout_set_attributes(pangoData.layout, attrList);
     pango_attr_list_unref(attrList);
+
+    return VALID;
 }
 
 void STextImpl::setPangoEllipsize() {
@@ -642,29 +645,6 @@ static std::string formatColor(uint32_t col) {
     return std::format("#{0:08x}", ((col & 0x00ffffffu) << 8) | (col >> 24));
 }
 
-// how long the text of whole tags' worth of markup is, in bytes
-static size_t shownLength(std::string_view markup) {
-    // tags might be closed only later on, which isn't valid on its own
-    std::string untagged;
-    bool        inTag = false;
-    for (const auto& c : markup) {
-        if (c == '<')
-            inTag = true;
-        else if (c == '>' && inTag)
-            inTag = false;
-        else if (!inTag)
-            untagged += c;
-    }
-
-    char* text = nullptr;
-    if (!pango_parse_markup(untagged.c_str(), -1, 0, nullptr, &text, nullptr, nullptr))
-        return untagged.size();
-
-    const auto LENGTH = std::string_view{text}.size();
-    g_free(text);
-    return LENGTH;
-}
-
 void STextImpl::parseText() {
     parsedLinks.clear();
     hoveredTextLink = nullptr;
@@ -677,10 +657,21 @@ void STextImpl::parseText() {
         return;
     }
 
-    size_t      lastTagClose = 0;
-    size_t      shown        = 0; // of newString
-    const auto& ORIGINAL     = data.text;
-    std::string newString;
+    size_t                                 lastTagClose = 0;
+    const auto&                            ORIGINAL     = data.text;
+    std::string                            newString;
+    std::vector<std::pair<size_t, size_t>> rawRanges; // of the links, in newString
+
+    // pango goes through glib's parser as well, so this counts what it will show
+    size_t              shown = 0;
+    const GMarkupParser PARSER{.text = [](GMarkupParseContext*, const char*, gsize len, gpointer shown, GError**) { *sc<size_t*>(shown) += len; }};
+    const auto          CONTEXT = g_markup_parse_context_new(&PARSER, G_MARKUP_DEFAULT_FLAGS, &shown, nullptr);
+    bool                valid   = g_markup_parse_context_parse(CONTEXT, "<markup>", -1, nullptr);
+
+    const auto          append = [&](std::string_view markup) {
+        newString += markup;
+        valid = valid && g_markup_parse_context_parse(CONTEXT, markup.data(), markup.size(), nullptr);
+    };
 
     while (true) {
         size_t tagOpen = ORIGINAL.find("<a href=\"", lastTagClose);
@@ -692,8 +683,7 @@ void STextImpl::parseText() {
         }
 
         const std::string_view BEFORE = std::string_view{ORIGINAL}.substr(lastTagClose, tagOpen - lastTagClose);
-        newString += BEFORE;
-        shown += shownLength(BEFORE);
+        append(BEFORE);
 
         // find the close
         size_t linkOpen  = tagOpen + 9;
@@ -720,24 +710,34 @@ void STextImpl::parseText() {
             break; // broken tag
 
         const std::string_view CONTENT = std::string_view{ORIGINAL}.substr(contentOpen, contentClose - contentOpen);
-        const auto             LENGTH  = shownLength(CONTENT);
+
+        // text is only counted once a tag follows it, so these are in the order they have to be
+        append(std::format("<u><span foreground=\"{}\">", formatColor(g_palette->m_colors.linkText.getAsHex())));
+        const size_t BEGIN = shown, RAW_BEGIN = newString.size();
+        append(CONTENT);
+        rawRanges.emplace_back(RAW_BEGIN, newString.size());
+        append("</span></u>");
 
         parsedLinks.emplace_back(STextLink{
-            .begin = shown,
-            .end   = shown + LENGTH,
+            .begin = BEGIN,
+            .end   = shown,
             // it's markup, so e.g. an & in it is &amp;
             .link = Markup::unescape(LINK),
         });
 
-        newString += std::format("<u><span foreground=\"{}\">{}</span></u>", formatColor(g_palette->m_colors.linkText.getAsHex()), CONTENT);
-        shown += LENGTH;
-
         lastTagClose = contentClose + 4;
     }
 
+    g_markup_parse_context_free(CONTEXT);
+
     parsedText = std::move(newString);
 
-    setPangoText();
+    if (setPangoText())
+        return;
+
+    for (size_t i = 0; i < parsedLinks.size(); ++i) {
+        std::tie(parsedLinks[i].begin, parsedLinks[i].end) = rawRanges[i];
+    }
 }
 
 void STextImpl::recheckTextBoxes() {

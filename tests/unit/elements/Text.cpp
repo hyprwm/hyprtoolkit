@@ -49,6 +49,45 @@ TEST(Element, textLinksAreWhereTheyAreShown) {
     EXPECT_EQ(OF(text->m_impl->parsedLinks[1]), "two");
 }
 
+TEST(Element, textLinksAreFoundPastOddMarkup) {
+    Tests::Tricks::createBackendSupport();
+
+    const std::vector<std::pair<std::string, std::string>> CASES = {
+        {R"(<span font_family="a>b">x</span> <a href="https://hypr.land">link</a> y)", "x link y"},
+        {R"(<!-- a > b -->x <a href="https://hypr.land">link</a> y)", "x link y"},
+        {R"(x <a href="https://hypr.land"><!-- don't -->link</a> y)", "x link y"},
+        {R"(&#x4E2D; <a href="https://hypr.land">link</a>)", "中 link"},
+    };
+
+    for (const auto& [markup, shown] : CASES) {
+        SCOPED_TRACE(markup);
+        const auto text  = CTextBuilder::begin()->text(std::string{markup})->commence();
+        const auto SHOWN = std::string{text->m_impl->shownText()};
+        EXPECT_EQ(SHOWN, shown);
+
+        ASSERT_EQ(text->m_impl->parsedLinks.size(), 1);
+        const auto& LINK = text->m_impl->parsedLinks[0];
+        EXPECT_EQ(SHOWN.substr(LINK.begin, LINK.end - LINK.begin), "link");
+    }
+}
+
+TEST(Element, textLinksAreFoundInBrokenMarkup) {
+    Tests::Tricks::createBackendSupport();
+
+    // glib rejects the first one, only pango the second
+    for (const std::string before : {"a & b ", "<nope>a</nope> "}) {
+        SCOPED_TRACE(before);
+        const auto text  = CTextBuilder::begin()->text(before + R"(<a href="https://hypr.land">one</a> <a href="https://x.org">two</a>)")->commence();
+        const auto SHOWN = std::string{text->m_impl->shownText()};
+        const auto OF    = [&](const STextLink& link) { return SHOWN.substr(link.begin, link.end - link.begin); };
+        ASSERT_EQ(SHOWN, text->m_impl->parsedText);
+
+        ASSERT_EQ(text->m_impl->parsedLinks.size(), 2);
+        EXPECT_EQ(OF(text->m_impl->parsedLinks[0]), "one");
+        EXPECT_EQ(OF(text->m_impl->parsedLinks[1]), "two");
+    }
+}
+
 TEST(Element, textLinksAreHoveredOnEveryLine) {
     Tests::Tricks::createBackendSupport();
 
