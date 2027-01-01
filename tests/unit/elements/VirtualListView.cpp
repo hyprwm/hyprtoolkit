@@ -59,6 +59,17 @@ class CVirtualListViewTest : public testing::Test {
         layout();
     }
 
+    // 1px/ms in 50ms, which goes on for another 500
+    void flick() {
+        auto& axis = m_list->impl->m_externalEvents.mouseAxis;
+        for (uint32_t t = 0; t < 50; t += 10) {
+            axis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 10.F, .source = Input::AXIS_SOURCE_FINGER, .timeMs = 1000 + t});
+        }
+
+        axis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .source = Input::AXIS_SOURCE_FINGER, .stop = true, .timeMs = 1050});
+        layout();
+    }
+
     void advance(float progress) {
         Tests::Tricks::advanceAnimations(progress);
         layout();
@@ -369,4 +380,30 @@ TEST_F(CVirtualListViewTest, followsAnEndThatMovesOnTheWay) {
     m_list->insertItems(102, 1);
     advance(1.F);
     EXPECT_FLOAT_EQ(yOf(101), 140);
+}
+
+TEST_F(CVirtualListViewTest, scrollsKinetically) {
+    makeList(100, true);
+    m_list->scrollToIndex(90);
+    layout();
+
+    flick(); // with 250 left to the end after it
+
+    advance(0.25F);
+    EXPECT_FLOAT_EQ(yOf(95), 25);
+
+    // follows the end once it's there
+    advance(0.9F);
+    m_list->insertItems(100, 1);
+    layout();
+    EXPECT_FLOAT_EQ(yOf(100), 60);
+
+    // and can be stopped on the way
+    m_list->scrollToIndex(90);
+    layout();
+    flick();
+    advance(0.25F);
+    m_list->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    advance(1.F);
+    EXPECT_FLOAT_EQ(yOf(95), 25);
 }

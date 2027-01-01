@@ -466,6 +466,16 @@ class CSmoothScrollAreaTest : public testing::Test {
         g_positioner->position(m_root, AREA);
     }
 
+    // 1px/ms in 50ms, which goes on for another 500
+    void flick() {
+        auto& axis = m_scroll->impl->m_externalEvents.mouseAxis;
+        for (uint32_t t = 0; t < 50; t += 10) {
+            axis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = 10.F, .source = Input::AXIS_SOURCE_FINGER, .timeMs = 1000 + t});
+        }
+
+        axis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .source = Input::AXIS_SOURCE_FINGER, .stop = true, .timeMs = 1050});
+    }
+
     // where the content is once the animation got this far
     double shownAt(float progress) {
         Tests::Tricks::advanceAnimations(progress);
@@ -534,4 +544,19 @@ TEST_F(CSmoothScrollAreaTest, animationCanBeTurnedOff) {
     m_scroll->animateScroll(SNoAnimation{});
     wheel(15);
     EXPECT_FLOAT_EQ(shownAt(0.F), 60);
+}
+
+TEST_F(CSmoothScrollAreaTest, clickingStopsKineticScrolling) {
+    flick();
+    EXPECT_FLOAT_EQ(shownAt(0.5F), 300);
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 400);
+
+    m_scroll->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    EXPECT_FLOAT_EQ(shownAt(1.F), 300);
+    EXPECT_EQ(m_scrolls, (std::vector<double>{10, 20, 30, 40, 50, 400, 300}));
+
+    // what the wheel does is over soon anyway
+    wheel(15);
+    m_scroll->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
+    EXPECT_FLOAT_EQ(shownAt(1.F), 360);
 }
