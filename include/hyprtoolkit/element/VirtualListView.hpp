@@ -71,7 +71,8 @@ namespace Hyprtoolkit {
         // and stays there while items are added, until scrolled away
         void scrollToEnd();
 
-        // how the wheel scrolls, AnimationPresets::Fast unless set. Touchpads and the above are always immediate
+        // how the wheel scrolls, AnimationPresets::Fast unless set. Touchpads and the above are always immediate.
+        // users can turn it off for everything in their config
         void animateScroll(const SAnimation& animation);
 
         // children come from the factory

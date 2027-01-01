@@ -81,6 +81,9 @@ CConfigManager::CConfigManager() : m_inotifyFd(inotify_init()) {
     m_config->addConfigValue("font_family", Hyprlang::STRING{"Sans Serif"});
     m_config->addConfigValue("font_family_monospace", Hyprlang::STRING{"monospace"});
 
+    m_config->addConfigValue("smooth_scroll", Hyprlang::INT{1});
+    m_config->addConfigValue("kinetic_scroll", Hyprlang::INT{1});
+
     m_config->registerHandler(&::handleSource, "source", {.allowFlags = false});
 
     m_config->commence();
@@ -150,6 +153,14 @@ SP<CPalette> CConfigManager::getPalette() {
     p->m_vars.fontFamilyMonospace = *FONTFAMILYMONO;
 
     return p;
+}
+
+bool CConfigManager::smoothScroll() {
+    return *Hyprlang::CSimpleConfigValue<Hyprlang::INT>(m_config.get(), "smooth_scroll");
+}
+
+bool CConfigManager::kineticScroll() {
+    return *Hyprlang::CSimpleConfigValue<Hyprlang::INT>(m_config.get(), "kinetic_scroll");
 }
 
 void CConfigManager::onInotifyEvent() {
