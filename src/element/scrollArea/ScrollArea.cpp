@@ -9,6 +9,7 @@
 
 #include "../../layout/Positioner.hpp"
 #include "../../core/InternalBackend.hpp"
+#include "../../helpers/SmoothScroll.hpp"
 #include "../../window/ToolkitWindow.hpp"
 
 #include "../Element.hpp"
@@ -22,9 +23,6 @@ constexpr float SCROLLBAR_MIN = 24.F; // shortest the thumb is allowed to get
 constexpr float THUMB_IDLE_A  = 0.4F;
 constexpr float THUMB_HOT_A   = 0.7F;
 constexpr float TRACK_A       = 0.18F;
-
-// a wheel click is usually 15px, which barely moves anything. Touchpads already scroll by the pixel.
-constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
 
 // thumb gets brighter while hovered or dragged
 static void refreshThumbColor(SScrollbar& bar) {
@@ -58,6 +56,20 @@ static void scrollFromThumb(CScrollAreaElement& area, SScrollbar& bar, bool vert
     area.setScroll(scroll);
 }
 
+static UP<CSmoothScroll> makeSmoothScroll(CScrollAreaElement* area, SScrollAreaImpl* impl, double Vector2D::* axis) {
+    return makeUnique<CSmoothScroll>(
+        [area, impl, axis](double step) {
+            const double CURRENT = impl->data.currentScroll.*axis;
+            return std::clamp(step, -CURRENT, area->getMaxScroll().*axis - CURRENT);
+        },
+        [area, impl, axis](double step) {
+            impl->data.currentScroll.*axis += step;
+
+            if (area->impl->window)
+                area->impl->window->scheduleReposition(area->impl->self);
+        });
+}
+
 SP<CScrollAreaElement> CScrollAreaElement::create(const SScrollAreaData& data) {
     auto p          = SP<CScrollAreaElement>(new CScrollAreaElement(data));
     p->impl->self   = p;
@@ -71,6 +83,9 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
     impl->clipChildren    = true;
     impl->sizedByAbsolute = true;
 
+    m_impl->smoothX = makeSmoothScroll(this, m_impl.get(), &Vector2D::x);
+    m_impl->smoothY = makeSmoothScroll(this, m_impl.get(), &Vector2D::y);
+
     m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
         if (m_impl->data.blockUserScroll)
             return;
@@ -82,15 +97,7 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
         if (!SCROLLING_X && !m_impl->data.scrollY)
             return;
 
-        const bool  WHEEL = e.source == Input::AXIS_SOURCE_WHEEL || e.source == Input::AXIS_SOURCE_WHEEL_TILT;
-        const float DELTA = e.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F);
-
-        if (SCROLLING_X)
-            m_impl->data.currentScroll.x += DELTA;
-        else
-            m_impl->data.currentScroll.y += DELTA;
-
-        m_impl->clampMaxScroll();
+        (SCROLLING_X ? m_impl->smoothX : m_impl->smoothY)->axis(e);
 
         if (impl->window)
             impl->window->scheduleReposition(impl->self);
@@ -321,7 +328,7 @@ void CScrollAreaElement::reposition(const Hyprutils::Math::CBox& sbox, const Vec
     }
 
     // not from inside of the layout, the callback can change what's being laid out
-    if (m_impl->data.onScrolled && m_impl->data.currentScroll != m_impl->notifiedScroll && g_backend) {
+    if (m_impl->data.onScrolled && m_impl->shouldNotifyScroll() && g_backend) {
         g_backend->addIdle([self = m_impl->self] {
             if (self)
                 self->m_impl->notifyScroll();
@@ -334,7 +341,7 @@ Vector2D CScrollAreaElement::size() {
 }
 
 Vector2D CScrollAreaElement::getCurrentScroll() {
-    return m_impl->data.currentScroll;
+    return m_impl->scrollGoal();
 }
 
 Vector2D CScrollAreaElement::getMaxScroll() {
@@ -343,6 +350,8 @@ Vector2D CScrollAreaElement::getMaxScroll() {
 }
 
 void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
+    m_impl->smoothX->stop();
+    m_impl->smoothY->stop();
     m_impl->data.currentScroll = x;
     m_impl->clampMaxScroll();
 
@@ -350,6 +359,11 @@ void CScrollAreaElement::setScroll(const Hyprutils::Math::Vector2D& x) {
         impl->window->scheduleReposition(impl->self);
 
     m_impl->notifyScroll();
+}
+
+void CScrollAreaElement::animateScroll(const SAnimation& animation) {
+    m_impl->smoothX->setAnimation(animation);
+    m_impl->smoothY->setAnimation(animation);
 }
 
 void CScrollAreaElement::ensureVisible(SP<IElement> element) {
@@ -445,28 +459,37 @@ void SScrollAreaImpl::applyReveal() {
     const auto VIEWPORT = viewport();
     const auto BEFORE   = data.currentScroll;
 
-    data.currentScroll = {
-        scrollToShow(BEFORE.x, VIEWPORT.x, box->x, box->w),
-        scrollToShow(BEFORE.y, VIEWPORT.y, box->y, box->h),
-    };
-    clampMaxScroll();
+    // it starts out there when it's first shown
+    const bool ANIMATE = self->impl->hasBeenPresented;
+    const auto FROM    = ANIMATE ? scrollGoal() : BEFORE;
+    smoothX->scrollBy(scrollToShow(FROM.x, VIEWPORT.x, box->x, box->w) - FROM.x, ANIMATE);
+    smoothY->scrollBy(scrollToShow(FROM.y, VIEWPORT.y, box->y, box->h) - FROM.y, ANIMATE);
 
     if (data.currentScroll != BEFORE)
         layoutContent();
 }
 
+Vector2D SScrollAreaImpl::scrollGoal() {
+    return data.currentScroll + Vector2D{smoothX->remaining(), smoothY->remaining()};
+}
+
+bool SScrollAreaImpl::shouldNotifyScroll() {
+    // the goal is added up from what's left on the way there, so it's not exact
+    return scrollGoal().distance(notifiedScroll) > 0.01;
+}
+
 void SScrollAreaImpl::notifyScroll() {
-    if (data.currentScroll == notifiedScroll)
+    if (!shouldNotifyScroll())
         return;
 
-    notifiedScroll = data.currentScroll;
+    notifiedScroll = scrollGoal();
 
     if (!data.onScrolled)
         return;
 
     // copies, the callback can rebuild us or scroll further
     const auto ONSCROLLED = data.onScrolled;
-    const auto SCROLL     = data.currentScroll;
+    const auto SCROLL     = notifiedScroll;
     ONSCROLLED(self.lock(), SCROLL);
 }
 
