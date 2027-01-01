@@ -468,9 +468,12 @@ void SScrollAreaImpl::applyReveal() {
     const auto VIEWPORT = viewport();
     const auto BEFORE   = data.currentScroll;
 
+    smoothX->stopKinetic();
+    smoothY->stopKinetic();
+
     // it starts out there when it's first shown
     const bool ANIMATE = self->impl->hasBeenPresented;
-    const auto FROM    = ANIMATE ? scrollGoal() : BEFORE;
+    const auto FROM    = ANIMATE ? scrollGoal() : data.currentScroll;
     smoothX->scrollBy(scrollToShow(FROM.x, VIEWPORT.x, box->x, box->w) - FROM.x, ANIMATE);
     smoothY->scrollBy(scrollToShow(FROM.y, VIEWPORT.y, box->y, box->h) - FROM.y, ANIMATE);
 
