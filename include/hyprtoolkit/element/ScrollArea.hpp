@@ -41,10 +41,15 @@ namespace Hyprtoolkit {
         Hyprutils::Memory::CSharedPointer<CScrollAreaBuilder> rebuild();
         virtual Hyprutils::Math::Vector2D                     size();
 
+        // where it's going to be, if it's still on its way there
         Hyprutils::Math::Vector2D                             getCurrentScroll();
         // as of the last layout
         Hyprutils::Math::Vector2D                             getMaxScroll();
+        // immediate, not animated
         void                                                  setScroll(const Hyprutils::Math::Vector2D&);
+
+        // how the wheel and ensureVisible() scroll, AnimationPresets::Fast unless set. Touchpads and the scrollbar are always immediate
+        void animateScroll(const SAnimation& animation);
 
         // scrolls just enough to show an element in here, or a box in content coordinates.
         // done on the next layout, so they don't have to be laid out yet.

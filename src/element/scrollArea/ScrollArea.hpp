@@ -6,6 +6,7 @@
 namespace Hyprtoolkit {
     class CNullElement;
     class CRectangleElement;
+    class CSmoothScroll;
 
     struct SScrollAreaData {
         CDynamicSize              size            = CDynamicSize(CDynamicSize::HT_SIZE_AUTO, CDynamicSize::HT_SIZE_AUTO, {1, 1});
@@ -13,7 +14,7 @@ namespace Hyprtoolkit {
         bool                      scrollY         = false;
         bool                      blockUserScroll = false;
         bool                      showScrollbar   = false;
-        Hyprutils::Math::Vector2D currentScroll;
+        Hyprutils::Math::Vector2D currentScroll; // what's shown, which can still be on its way to scrollGoal()
         std::function<void(Hyprutils::Memory::CSharedPointer<CScrollAreaElement>, const Hyprutils::Math::Vector2D&)> onScrolled;
     };
 
@@ -54,6 +55,12 @@ namespace Hyprtoolkit {
         SScrollbar             vbar;
         SScrollbar             hbar;
 
+        UP<CSmoothScroll>      smoothX;
+        UP<CSmoothScroll>      smoothY;
+
+        // where the scroll ends up
+        Hyprutils::Math::Vector2D scrollGoal();
+
         // what to scroll to on the next layout
         WP<IElement>                         revealElement;
         std::optional<Hyprutils::Math::CBox> revealBox;
@@ -62,6 +69,7 @@ namespace Hyprtoolkit {
 
         // tells the user if the scroll is different from what they last heard
         void                      notifyScroll();
+        bool                      shouldNotifyScroll();
         Hyprutils::Math::Vector2D notifiedScroll;
 
         // scrolls to what's there to reveal

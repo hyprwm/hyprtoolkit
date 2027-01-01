@@ -439,3 +439,99 @@ TEST(Element, scrollAreaContentKeepsOffsetAcrossStrayRelayout) {
 
     root.reset();
 }
+
+class CSmoothScrollAreaTest : public testing::Test {
+  protected:
+    void SetUp() override {
+        Tests::Tricks::createBackendSupport();
+
+        m_root    = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, AREA.size()})->commence();
+        m_content = CNullBuilder::begin()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 500}})->commence();
+        m_scroll  = CScrollAreaBuilder::begin()
+                        ->scrollY(true)
+                        ->size({CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1}})
+                        ->onScrolled([this](SP<CScrollAreaElement>, const Vector2D& pos) { m_scrolls.emplace_back(pos.y); })
+                        ->commence();
+
+        m_scroll->addChild(m_content);
+        m_root->addChild(m_scroll);
+        layout();
+    }
+
+    void wheel(float delta) {
+        m_scroll->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = delta, .source = Input::AXIS_SOURCE_WHEEL});
+    }
+
+    void layout() {
+        g_positioner->position(m_root, AREA);
+    }
+
+    // where the content is once the animation got this far
+    double shownAt(float progress) {
+        Tests::Tricks::advanceAnimations(progress);
+        layout();
+        return -m_content->impl->position.y;
+    }
+
+    const CBox             AREA = {0, 0, 200, 100};
+
+    SP<CNullElement>       m_root;
+    SP<CNullElement>       m_content;
+    SP<CScrollAreaElement> m_scroll;
+    std::vector<double>    m_scrolls;
+};
+
+TEST_F(CSmoothScrollAreaTest, wheelIsAnimatedAndReportsWhereItEnds) {
+    wheel(15);
+    EXPECT_FLOAT_EQ(shownAt(0.F), 0);
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 60);
+
+    EXPECT_FLOAT_EQ(shownAt(0.5F), 30);
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 60);
+
+    EXPECT_FLOAT_EQ(shownAt(1.F), 60);
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 60);
+    EXPECT_EQ(m_scrolls, std::vector<double>{60});
+}
+
+TEST_F(CSmoothScrollAreaTest, setScrollTakesOver) {
+    wheel(15);
+    shownAt(0.5F);
+
+    m_scroll->setScroll({0, 200});
+    EXPECT_FLOAT_EQ(shownAt(1.F), 200);
+    EXPECT_EQ(m_scrolls, (std::vector<double>{60, 200}));
+}
+
+TEST_F(CSmoothScrollAreaTest, clampsWhenTheContentShrinksOnTheWay) {
+    wheel(75); // 300
+    EXPECT_FLOAT_EQ(shownAt(0.5F), 150);
+
+    m_content->rebuild()->size({CDynamicSize::HT_SIZE_ABSOLUTE, CDynamicSize::HT_SIZE_ABSOLUTE, {200, 220}})->commence();
+    layout();
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 120);
+    EXPECT_FLOAT_EQ(shownAt(1.F), 120);
+}
+
+TEST_F(CSmoothScrollAreaTest, ensureVisibleIsAnimatedOnceShown) {
+    m_scroll->ensureVisible(CBox{0, 150, 10, 50});
+    layout();
+    EXPECT_FLOAT_EQ(shownAt(0.F), 100);
+
+    m_scroll->impl->hasBeenPresented = true;
+    m_scroll->ensureVisible(CBox{0, 250, 10, 50});
+    layout();
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 200);
+    EXPECT_FLOAT_EQ(shownAt(0.5F), 150);
+
+    // it's about to be shown already
+    m_scroll->ensureVisible(CBox{0, 260, 10, 10});
+    layout();
+    EXPECT_FLOAT_EQ(shownAt(1.F), 200);
+}
+
+TEST_F(CSmoothScrollAreaTest, animationCanBeTurnedOff) {
+    m_scroll->animateScroll(SNoAnimation{});
+    wheel(15);
+    EXPECT_FLOAT_EQ(shownAt(0.F), 60);
+}
