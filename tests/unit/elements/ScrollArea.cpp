@@ -560,3 +560,17 @@ TEST_F(CSmoothScrollAreaTest, clickingStopsKineticScrolling) {
     m_scroll->impl->m_externalEvents.mouseButton.emit(Input::MOUSE_BUTTON_LEFT, true);
     EXPECT_FLOAT_EQ(shownAt(1.F), 360);
 }
+
+// from where it is, not from where it would have ended up
+TEST_F(CSmoothScrollAreaTest, ensureVisibleTakesOverFromKinetic) {
+    m_scroll->impl->hasBeenPresented = true;
+    m_scroll->animateScroll(SNoAnimation{});
+
+    flick();
+    EXPECT_FLOAT_EQ(shownAt(0.5F), 300);
+
+    m_scroll->ensureVisible(CBox{0, 100, 10, 50});
+    layout();
+    EXPECT_FLOAT_EQ(shownAt(1.F), 100);
+    EXPECT_FLOAT_EQ(m_scroll->getCurrentScroll().y, 100);
+}
