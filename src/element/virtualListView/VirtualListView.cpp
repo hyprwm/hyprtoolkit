@@ -6,14 +6,12 @@
 
 #include "../../layout/Positioner.hpp"
 #include "../../core/InternalBackend.hpp"
+#include "../../helpers/SmoothScroll.hpp"
 #include "../../window/ToolkitWindow.hpp"
 #include "../Element.hpp"
 
 using namespace Hyprtoolkit;
 using namespace Hyprutils::Math;
-
-// a wheel click is usually 15px, which barely moves anything. Same as scroll areas
-constexpr float WHEEL_SCROLL_MULTIPLIER = 4.F;
 
 // measuring what's made can show that more has to be made, which has to be measured too. Passes only measure
 // what's new in them, so they're cheap. Bounded, in case the factory keeps making items of other heights
@@ -34,13 +32,30 @@ CVirtualListViewElement::CVirtualListViewElement(const SVirtualListViewData& dat
     m_impl->pinnedToEnd = data.anchorToEnd;
     impl->clipChildren  = true;
 
+    m_impl->smooth = makeUnique<CSmoothScroll>(
+        [this](double step) {
+            const double CURRENT = m_impl->currentScroll();
+            return std::clamp(step, -CURRENT, m_impl->maxScroll() - CURRENT);
+        },
+        [this](double step) {
+            m_impl->setScroll(m_impl->currentScroll() + step);
+
+            if (m_impl->headedToEnd && std::abs(m_impl->smooth->remaining()) < 0.5)
+                m_impl->pinnedToEnd = true;
+
+            m_impl->scheduleLayout();
+        });
+
     m_impl->listeners.axis = impl->m_externalEvents.mouseAxis.listen([this](Input::SAxisEvent e) {
         if (e.axis != Input::AXIS_AXIS_VERTICAL)
             return;
 
-        const bool WHEEL = e.source == Input::AXIS_SOURCE_WHEEL || e.source == Input::AXIS_SOURCE_WHEEL_TILT;
+        m_impl->headedToEnd = false;
+        m_impl->smooth->axis(e);
 
-        m_impl->setScroll(m_impl->currentScroll() + (e.delta * (WHEEL ? WHEEL_SCROLL_MULTIPLIER : 1.F)));
+        const double REMAINING = m_impl->smooth->remaining();
+        m_impl->headedToEnd    = m_impl->data.anchorToEnd && REMAINING > 0 && m_impl->currentScroll() + REMAINING >= m_impl->maxScroll() - 0.5;
+
         m_impl->scheduleLayout();
     });
 }
@@ -154,6 +169,7 @@ void CVirtualListViewElement::updateItems(size_t index, size_t count) {
 void CVirtualListViewElement::reset(size_t count) {
     auto& list = *m_impl;
 
+    list.smooth->stop();
     list.dropItems(0, ALL_ITEMS);
     list.heights        = std::vector<float>(count, list.data.estimatedItemHeight);
     list.offsetsDirty   = true;
@@ -167,14 +183,20 @@ void CVirtualListViewElement::reset(size_t count) {
 }
 
 void CVirtualListViewElement::scrollToIndex(size_t index) {
+    m_impl->smooth->stop();
     m_impl->pinnedToEnd  = false;
     m_impl->scrollTarget = index;
     m_impl->scheduleLayout();
 }
 
 void CVirtualListViewElement::scrollToEnd() {
+    m_impl->smooth->stop();
     m_impl->pinnedToEnd = true;
     m_impl->scheduleLayout();
+}
+
+void CVirtualListViewElement::animateScroll(const SAnimation& animation) {
+    m_impl->smooth->setAnimation(animation);
 }
 
 void CVirtualListViewElement::addChild(SP<IElement> child) {
