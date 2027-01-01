@@ -583,8 +583,9 @@ void CWaylandPlatform::initSeat() {
                     frame.value120.y += discrete * 120;
             });
 
-            m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t serial, wl_pointer_axis axis, wl_fixed_t delta) {
-                auto& frame = m_waylandState.axisFrame;
+            m_waylandState.pointer->setAxis([this](CCWlPointer* r, uint32_t time, wl_pointer_axis axis, wl_fixed_t delta) {
+                auto& frame  = m_waylandState.axisFrame;
+                frame.timeMs = time;
                 if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
                     frame.delta.x += wl_fixed_to_double(delta);
                 else
@@ -593,6 +594,15 @@ void CWaylandPlatform::initSeat() {
                 // there are no frames to wait for
                 if (wl_proxy_get_version(r->resource()) < WL_POINTER_FRAME_SINCE_VERSION)
                     dispatchAxisFrame();
+            });
+
+            m_waylandState.pointer->setAxisStop([this](CCWlPointer* r, uint32_t time, wl_pointer_axis axis) {
+                auto& frame  = m_waylandState.axisFrame;
+                frame.timeMs = time;
+                if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL)
+                    frame.stopX = true;
+                else
+                    frame.stopY = true;
             });
 
             m_waylandState.pointer->setFrame([this](CCWlPointer* r) { dispatchAxisFrame(); });
@@ -1100,11 +1110,16 @@ void CWaylandPlatform::dispatchAxisFrame() {
     if (!window)
         return;
 
-    if (FRAME.delta.x != 0 || FRAME.value120.x != 0)
-        window->mouseAxis({.axis = Input::AXIS_AXIS_HORIZONTAL, .delta = sc<float>(FRAME.delta.x), .value120 = sc<int32_t>(FRAME.value120.x), .source = FRAME.source});
+    const auto dispatch = [&](Input::eAxisAxis axis, double delta, double value120, bool stop) {
+        if (delta != 0 || value120 != 0)
+            window->mouseAxis({.axis = axis, .delta = sc<float>(delta), .value120 = sc<int32_t>(value120), .source = FRAME.source, .timeMs = FRAME.timeMs});
 
-    if (FRAME.delta.y != 0 || FRAME.value120.y != 0)
-        window->mouseAxis({.axis = Input::AXIS_AXIS_VERTICAL, .delta = sc<float>(FRAME.delta.y), .value120 = sc<int32_t>(FRAME.value120.y), .source = FRAME.source});
+        if (stop)
+            window->mouseAxis({.axis = axis, .source = FRAME.source, .stop = true, .timeMs = FRAME.timeMs});
+    };
+
+    dispatch(Input::AXIS_AXIS_HORIZONTAL, FRAME.delta.x, FRAME.value120.x, FRAME.stopX);
+    dispatch(Input::AXIS_AXIS_VERTICAL, FRAME.delta.y, FRAME.value120.y, FRAME.stopY);
 }
 
 uint32_t CWaylandPlatform::inputSerial() const {

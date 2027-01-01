@@ -454,6 +454,18 @@ TEST_F(CEmbeddedSurfaceTest, mouseAxisPreservesDelta) {
     EXPECT_EQ(receivedEvent.source, Input::AXIS_SOURCE_WHEEL);
 }
 
+TEST_F(CEmbeddedSurfaceTest, axisStopsArentSentToUsers) {
+    const auto element = CEmbeddedTestElement::create();
+    int        axes    = 0;
+    element->setReceivesMouse(true);
+    element->setMouseAxis([&axes](Input::eAxisAxis, float) { ++axes; });
+    element->setMouseAxis2([&axes](const Input::SAxisEvent&) { ++axes; });
+
+    element->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .source = Input::AXIS_SOURCE_FINGER, .stop = true});
+
+    EXPECT_EQ(axes, 0);
+}
+
 TEST_F(CEmbeddedSurfaceTest, axisEventsKeepTheirSource) {
     Tests::Tricks::createBackendSupport();
 

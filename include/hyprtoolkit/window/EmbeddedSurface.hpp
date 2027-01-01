@@ -31,7 +31,8 @@ namespace Hyprtoolkit {
         virtual void pointerMotion(const Hyprutils::Math::Vector2D& local)   = 0;
         virtual void pointerButton(Input::eMouseButton button, bool pressed) = 0;
         virtual void pointerAxis(Input::eAxisAxis axis, float delta)         = 0;
-        // prefer this one, wheels scroll further when the source is known
+        // prefer this one, wheels scroll further when the source is known.
+        // Touchpads keep scrolling once lifted, if that's sent as a stop and events have their time
         virtual void pointerAxis(const Input::SAxisEvent& event)        = 0;
         virtual void pointerLeave()                                     = 0;
         virtual void keyboardEnter()                                    = 0;

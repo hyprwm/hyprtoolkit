@@ -235,6 +235,24 @@ TEST(WaylandPlatform, axisFrameForwardsWheelSteps) {
     EXPECT_EQ(platform.m_waylandState.axisFrame.source, Input::AXIS_SOURCE_UNKNOWN);
 }
 
+TEST(WaylandPlatform, axisFrameForwardsStops) {
+    Tests::Tricks::createBackendSupport();
+
+    CWaylandPlatform platform;
+    auto             window  = makeShared<CAxisRecorder>();
+    platform.m_currentWindow = window;
+
+    // fingers lifted, which comes with no delta
+    platform.m_waylandState.axisFrame = {.source = Input::AXIS_SOURCE_FINGER, .stopY = true, .timeMs = 1234};
+    platform.dispatchAxisFrame();
+
+    ASSERT_EQ(window->m_events.size(), 1);
+    EXPECT_EQ(window->m_events[0].axis, Input::AXIS_AXIS_VERTICAL);
+    EXPECT_EQ(window->m_events[0].source, Input::AXIS_SOURCE_FINGER);
+    EXPECT_EQ(window->m_events[0].timeMs, 1234);
+    EXPECT_TRUE(window->m_events[0].stop);
+}
+
 TEST(WaylandPlatform, keyboardLeaveClearsKeyboardState) {
     CWaylandPlatform platform;
 

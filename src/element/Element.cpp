@@ -53,7 +53,8 @@ IElement::IElement() {
             impl->userFns.mouseButton2(event);
     });
     impl->m_externalEvents.mouseAxis.listenStatic([this](Input::SAxisEvent event) {
-        if (!impl->userRequestedMouseInput)
+        // a stop has no direction, which users would take for scrolling up or down
+        if (!impl->userRequestedMouseInput || event.stop)
             return;
 
         if (impl->userFns.mouseAxis)
