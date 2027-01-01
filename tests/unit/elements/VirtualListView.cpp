@@ -54,6 +54,16 @@ class CVirtualListViewTest : public testing::Test {
         g_positioner->position(m_root, AREA);
     }
 
+    void wheel(float delta) {
+        m_list->impl->m_externalEvents.mouseAxis.emit({.axis = Input::AXIS_AXIS_VERTICAL, .delta = delta, .source = Input::AXIS_SOURCE_WHEEL});
+        layout();
+    }
+
+    void advance(float progress) {
+        Tests::Tricks::advanceAnimations(progress);
+        layout();
+    }
+
     // the y of what was made for an index, relative to the list
     double yOf(size_t index) {
         return m_elements.at(index)->impl->position.y - m_list->impl->position.y;
@@ -281,4 +291,82 @@ TEST_F(CVirtualListViewTest, reportsTheVisibleRange) {
     m_backend->runIdles();
 
     EXPECT_EQ(m_ranges, (std::vector<std::pair<size_t, size_t>>{{0, 2}, {2, 4}}));
+}
+
+TEST_F(CVirtualListViewTest, wheelIsAnimated) {
+    makeList(100);
+
+    wheel(25); // 100
+    EXPECT_FLOAT_EQ(yOf(0), 0);
+
+    advance(0.5F);
+    EXPECT_FLOAT_EQ(yOf(2), 30);
+
+    advance(1.F);
+    EXPECT_FLOAT_EQ(yOf(3), 20);
+
+    m_list->animateScroll(SNoAnimation{});
+    wheel(-5);
+    EXPECT_FLOAT_EQ(yOf(3), 40);
+}
+
+// what's on the way neither moves what's shown, nor how far it goes from there
+TEST_F(CVirtualListViewTest, itemsAboveDontDisturbTheAnimation) {
+    makeList(100);
+    m_list->scrollToIndex(50);
+    layout();
+
+    wheel(10); // 40
+    advance(0.5F);
+
+    const auto SHOWN = m_elements.at(51);
+    EXPECT_FLOAT_EQ(SHOWN->impl->position.y, 20);
+
+    m_list->insertItems(0, 20);
+    layout();
+    EXPECT_FLOAT_EQ(SHOWN->impl->position.y, 20);
+
+    advance(1.F);
+    EXPECT_FLOAT_EQ(SHOWN->impl->position.y, 0);
+}
+
+// slower than a pixel per frame, which is less than what it's laid out by
+TEST_F(CVirtualListViewTest, slowAnimationsGetThere) {
+    makeList(100);
+
+    wheel(2.5F); // 10
+    for (size_t i = 1; i <= 100; ++i) {
+        advance(i / 100.F);
+    }
+
+    EXPECT_FLOAT_EQ(yOf(0), -10);
+}
+
+// e.g. a new message while scrolling back down to the last one
+TEST_F(CVirtualListViewTest, followsAnEndThatMovesOnTheWay) {
+    makeList(100, true);
+
+    wheel(-20); // 80
+    advance(1.F);
+    EXPECT_FLOAT_EQ(yOf(99), 140);
+
+    wheel(50);
+    advance(0.5F);
+    EXPECT_FLOAT_EQ(yOf(99), 100);
+
+    m_list->insertItems(100, 1);
+    layout();
+    advance(1.F);
+    EXPECT_FLOAT_EQ(yOf(100), 60);
+
+    m_list->insertItems(101, 1);
+    layout();
+    EXPECT_FLOAT_EQ(yOf(101), 60);
+
+    // not when it's going elsewhere
+    wheel(-20);
+    advance(0.5F);
+    m_list->insertItems(102, 1);
+    advance(1.F);
+    EXPECT_FLOAT_EQ(yOf(101), 140);
 }

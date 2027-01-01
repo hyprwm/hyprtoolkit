@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace Hyprtoolkit {
+    class CSmoothScroll;
 
     struct SVirtualListViewData {
         CDynamicSize                                                     size                = CDynamicSize(CDynamicSize::HT_SIZE_PERCENT, CDynamicSize::HT_SIZE_PERCENT, {1, 1});
@@ -53,7 +54,12 @@ namespace Hyprtoolkit {
         double anchorTop(double viewHeight) const;
 
         // following the end as items are added
-        bool pinnedToEnd = false;
+        bool              pinnedToEnd = false;
+
+        UP<CSmoothScroll> smooth;
+        // it's scrolling to the end and follows it from there, even if that moved in the meantime
+        bool headedToEnd = false;
+
         // asked to be at the top, until the next layout measured what's around it
         std::optional<size_t>                    scrollTarget;
 
