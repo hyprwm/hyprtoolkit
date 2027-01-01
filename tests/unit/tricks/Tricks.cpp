@@ -16,3 +16,21 @@ void Tricks::createBackendSupport() {
     g_iconFactory      = SP<CSystemIconFactory>(new CSystemIconFactory());
     g_animationManager = makeShared<CHTAnimationManager>();
 }
+
+void Tricks::advanceAnimations(float progress) {
+    // a copy, ending one takes it out
+    const auto ACTIVE = g_animationManager->m_vActiveAnimatedVariables;
+    for (const auto& var : ACTIVE) {
+        const auto FLOAT = var ? dynamic_cast<CAnimatedVariable<float>*>(var.get()) : nullptr;
+        if (!FLOAT)
+            continue;
+
+        if (progress >= 1.F) {
+            FLOAT->warp();
+            continue;
+        }
+
+        FLOAT->value() = FLOAT->begun() + ((FLOAT->goal() - FLOAT->begun()) * progress);
+        FLOAT->onUpdate();
+    }
+}
