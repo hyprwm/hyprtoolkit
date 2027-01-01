@@ -107,7 +107,7 @@ namespace Hyprtoolkit {
         void                                                                                           setPangoData();
         void                                                                                           setPangoFont();
         void                                                                                           setPangoAlign();
-        void                                                                                           setPangoText();
+        bool                                                                                           setPangoText();
         void                                                                                           setPangoEllipsize();
         void                                                                                           updateScale();
         void                                                                                           scheduleTexRefresh();
