@@ -187,6 +187,8 @@ namespace Hyprtoolkit {
                 Hyprutils::Math::Vector2D delta;
                 Hyprutils::Math::Vector2D value120;
                 Input::eAxisSource        source = Input::AXIS_SOURCE_UNKNOWN;
+                bool                      stopX = false, stopY = false;
+                uint32_t                  timeMs = 0;
             } axisFrame;
 
             struct {

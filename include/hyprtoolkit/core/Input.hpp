@@ -42,6 +42,8 @@ namespace Hyprtoolkit::Input {
         float       delta    = 0.F;
         int32_t     value120 = 0; // wheel steps, 120 per notch. 0 if not known
         eAxisSource source   = AXIS_SOURCE_UNKNOWN;
+        bool        stop     = false; // the fingers were lifted, there's no delta. Not sent to setMouseAxis() and setMouseAxis2()
+        uint32_t    timeMs   = 0;     // only good for comparing with other events
     };
 
     enum eKeyboardModifier : uint8_t {
