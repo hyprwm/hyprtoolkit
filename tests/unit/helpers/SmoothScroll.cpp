@@ -3,7 +3,9 @@
 #include <algorithm>
 
 #include <core/AnimationManager.hpp>
+#include <core/InternalBackend.hpp>
 #include <helpers/SmoothScroll.hpp>
+#include <palette/ConfigManager.hpp>
 
 #include "../tricks/Tricks.hpp"
 
@@ -208,6 +210,29 @@ TEST_F(CSmoothScrollTest, inputTakesOverFromKinetic) {
 
     // the wheel goes as far as it always does
     flick();
+    wheel(15);
+    EXPECT_DOUBLE_EQ(m_scroll.remaining(), 60);
+}
+
+TEST_F(CSmoothScrollTest, canBeTurnedOffInTheConfig) {
+    g_config->m_config->parseDynamic("smooth_scroll", "0");
+
+    // whatever the app wants
+    m_scroll.setAnimation(AnimationPresets::Slow);
+    wheel(15);
+    EXPECT_DOUBLE_EQ(m_pos, 60);
+
+    // one doesn't turn off the other
+    flick();
+    EXPECT_GT(m_scroll.remaining(), 0);
+    m_scroll.stop();
+
+    g_config->m_config->parseDynamic("smooth_scroll", "1");
+    g_config->m_config->parseDynamic("kinetic_scroll", "0");
+
+    flick();
+    EXPECT_DOUBLE_EQ(m_scroll.remaining(), 0);
+
     wheel(15);
     EXPECT_DOUBLE_EQ(m_scroll.remaining(), 60);
 }

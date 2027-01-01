@@ -12,6 +12,11 @@ void Tricks::createBackendSupport() {
     g_logger = makeShared<CLogger>();
     g_config = makeShared<CConfigManager>();
     g_config->parse();
+
+    // that's the config of whoever runs this
+    g_config->m_config->parseDynamic("smooth_scroll", "1");
+    g_config->m_config->parseDynamic("kinetic_scroll", "1");
+
     g_palette          = CPalette::palette();
     g_iconFactory      = SP<CSystemIconFactory>(new CSystemIconFactory());
     g_animationManager = makeShared<CHTAnimationManager>();

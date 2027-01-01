@@ -4,6 +4,8 @@
 #include <utility>
 
 #include "../core/AnimationManager.hpp"
+#include "../core/InternalBackend.hpp"
+#include "../palette/ConfigManager.hpp"
 
 using namespace Hyprtoolkit;
 
@@ -56,7 +58,7 @@ void CSmoothScroll::axis(const Input::SAxisEvent& event) {
 }
 
 void CSmoothScroll::scrollBy(double distance, bool animate) {
-    if (!animate || std::holds_alternative<SNoAnimation>(m_animation)) {
+    if (!animate || std::holds_alternative<SNoAnimation>(m_animation) || !g_config->smoothScroll()) {
         stop();
 
         const double STEP = m_clampStep(distance);
@@ -80,6 +82,9 @@ void CSmoothScroll::scrollBy(double distance, bool animate) {
 void CSmoothScroll::startKinetic(uint32_t timeMs) {
     auto moves = std::exchange(m_fingerMoves, {});
     std::erase_if(moves, [timeMs](const auto& move) { return timeMs - move.timeMs > VELOCITY_WINDOW_MS; });
+
+    if (!g_config->kineticScroll())
+        return;
 
     if (moves.size() < 2 || timeMs - moves.back().timeMs > MAX_REST_MS)
         return;

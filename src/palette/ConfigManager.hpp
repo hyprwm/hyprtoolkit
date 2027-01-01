@@ -22,6 +22,10 @@ namespace Hyprtoolkit {
 
         SP<CPalette>                   getPalette();
 
+        // not in the palette, apps can bring their own and these are still up to the user
+        bool                           smoothScroll();
+        bool                           kineticScroll();
+
         UP<Hyprlang::CConfig>          m_config;
         Hyprutils::OS::CFileDescriptor m_inotifyFd;
         std::vector<int>               m_watches;

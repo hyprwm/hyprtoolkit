@@ -48,7 +48,8 @@ namespace Hyprtoolkit {
         // immediate, not animated
         void                                                  setScroll(const Hyprutils::Math::Vector2D&);
 
-        // how the wheel and ensureVisible() scroll, AnimationPresets::Fast unless set. Touchpads and the scrollbar are always immediate
+        // how the wheel and ensureVisible() scroll, AnimationPresets::Fast unless set. Touchpads and the scrollbar are always immediate.
+        // users can turn it off for everything in their config
         void animateScroll(const SAnimation& animation);
 
         // scrolls just enough to show an element in here, or a box in content coordinates.
