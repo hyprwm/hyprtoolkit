@@ -58,6 +58,11 @@ CVirtualListViewElement::CVirtualListViewElement(const SVirtualListViewData& dat
 
         m_impl->scheduleLayout();
     });
+
+    m_impl->listeners.button = impl->m_externalEvents.mouseButton.listen([this](Input::eMouseButton button, bool down) {
+        if (down)
+            m_impl->smooth->stopKinetic();
+    });
 }
 
 SP<CVirtualListViewBuilder> CVirtualListViewElement::rebuild() {

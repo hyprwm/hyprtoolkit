@@ -92,6 +92,7 @@ namespace Hyprtoolkit {
 
         struct {
             CHyprSignalListener axis;
+            CHyprSignalListener button;
         } listeners;
     };
 }

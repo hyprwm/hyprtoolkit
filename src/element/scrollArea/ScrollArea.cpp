@@ -104,6 +104,15 @@ CScrollAreaElement::CScrollAreaElement(const SScrollAreaData& data) : IElement()
 
         m_impl->notifyScroll();
     });
+
+    m_impl->listeners.button = impl->m_externalEvents.mouseButton.listen([this](Input::eMouseButton button, bool down) {
+        if (!down)
+            return;
+
+        m_impl->smoothX->stopKinetic();
+        m_impl->smoothY->stopKinetic();
+        m_impl->notifyScroll();
+    });
 }
 
 void CScrollAreaElement::init() {
